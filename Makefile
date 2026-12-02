@@ -52,6 +52,7 @@ check-wasm: encoder_44100.wasm encoder_48000.wasm decoder_44100.wasm decoder_480
 	node check_encoder.mjs
 	node check_decoder.mjs
 	node check_frozen.mjs
+	node check_version.mjs
 
 .PHONY: webserver
 

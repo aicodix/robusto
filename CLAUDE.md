@@ -27,6 +27,11 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   views of the analyzer, the meters are off
   until the page turns them on and take no time while off, and the page only
   redraws while at least one of them is on.
+- `sw.js`, `manifest.webmanifest`, `version.js`, `version.mjs`,
+  `blake2s.js`, `check_version.mjs`, the modules `encoder_*.wasm` and
+  `decoder_*.wasm`: the service worker that keeps the page for offline use,
+  its manifest, the version of the page and its check, and the modules as
+  GitHub Pages serves them (see "Building and testing").
 - `common.hh`: what both sides share, such as tone layout, sequences, the
   interleaver (`shuffle()`) and the operation mode in `Common::setup()`.
   The mode byte carries the number of payload symbols, 2 << (mode >> 5)
@@ -191,7 +196,15 @@ open `index.html` there. Any other static web server works too, as long as it
 sends `.wasm` as `application/wasm`.
 GitHub Pages serves the root of the repository as it is, without a build
 step: the page, its service worker and the modules, which are committed for
-that. Every push of them changes the public page. The maintainer rebuilds
+that. Every push of them changes the public page. As the page can't know its
+commit, its footer shows a fingerprint of the files it runs from, worked out
+three seconds after it starts by `version.js`: the first 4 bytes of BLAKE2s
+(`blake2s.js`) over the name, length and bytes of each file `sw.js` lists, in
+that order, `sw.js` last. A file the page loads has to be listed there, or
+the fingerprint misses it and it doesn't work offline. `node version.mjs`
+prints the fingerprint of a checkout, `node version.mjs 3f9a1c2b` the commits
+that have it, and `check_version.mjs`, run by `make check-wasm`, checks that
+the page and the checkout agree. The maintainer rebuilds
 and commits the modules: don't commit them here, even if a build changes
 them.
 

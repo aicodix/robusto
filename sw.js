@@ -6,7 +6,7 @@ Copyright 2026 Ahmet Inan <inan@aicodix.de>
 
 const cache_name = "modem";
 const files = [
-	"./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
+	"./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "version.js", "blake2s.js",
 	"encoder_44100.wasm", "encoder_48000.wasm", "decoder_44100.wasm", "decoder_48000.wasm"
 ];
 self.addEventListener("install", event => {

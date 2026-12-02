@@ -125,7 +125,7 @@ footer { color: silver; font-size: 0.8em; border-top: 1px solid gray; margin-top
 </fieldset>
 <div id="log"></div>
 <footer>
-<p>Copyright (C) 2026 by Ahmet Inan &lt;<a href="mailto:inan@aicodix.de">inan@aicodix.de</a>&gt;, <a href="https://github.com/aicodix/robusto">source code</a></p>
+<p>Copyright (C) 2026 by Ahmet Inan &lt;<a href="mailto:inan@aicodix.de">inan@aicodix.de</a>&gt;, <a href="https://github.com/aicodix/robusto">source code</a>, version <span id="version" title="a fingerprint of the files the page runs from, its offline copy included: in a checkout, node version.mjs prints the same and, given a fingerprint, the commits that have it">working it out</span></p>
 <p>Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.</p>
 <p>DISCLAIMER: THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.</p>
 </footer>
@@ -859,6 +859,12 @@ main();
 /* only in secure contexts, such as https or localhost, for offline use and installing the page as an app */
 if ("serviceWorker" in navigator)
 	navigator.serviceWorker.register("sw.js").catch(error => console.log("no service worker: " + error.message));
+/* which version runs, from its files, once the page has settled: they come through the service worker, which fetches them all when it installs */
+setTimeout(() => import("./version.js").then(version => version.running()).then(print => {
+	document.getElementById("version").textContent = print;
+}).catch(error => {
+	document.getElementById("version").textContent = "unknown: " + error.message;
+}), 3000);
 </script>
 </body>
 </html>
