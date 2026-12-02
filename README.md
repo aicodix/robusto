@@ -1,5 +1,10 @@
 
-### OFDM MODEM
+### ROBUSTO OFDM modem
+
+A robust OFDM data modem for audio channels, such as voice radios, sound cards and a speaker to a microphone: 2400 Hz wide, with polar codes and BPSK to QAM256, from 0.1 to 14 kb/s.
+It is the modem of [Rattlechan](https://github.com/aicodix/rattlechan), and the successor of NEXT, the `next` branch of [aicodix/modem](https://github.com/aicodix/modem): the two can't decode each other's frames.
+
+Try it in the browser: [aicodix.github.io/robusto](https://aicodix.github.io/robusto/)
 
 Quick start:
 

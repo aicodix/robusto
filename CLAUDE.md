@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-C++17 OFDM modem: a command-line encoder that turns data into a WAV audio signal
+ROBUSTO, a C++17 OFDM modem for audio channels and the modem of Rattlechan: a command-line encoder that turns data into a WAV audio signal
 and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
 2400 Hz bandwidth. See README.md for usage, modes and simulation.
 
@@ -231,8 +231,9 @@ so code must:
 
 The scheme is in use by a BBS and is frozen: frames sent today have to decode
 with every later decoder. Don't change anything on the air. A change that
-can't be avoided needs a different sync sequence, as `next` and `robusto`
-have, so neither finds the frames of the other: the sync is the version.
+can't be avoided needs a different sync sequence, as NEXT, the `next` branch
+of [aicodix/modem](https://github.com/aicodix/modem), and ROBUSTO have, so
+neither finds the frames of the other: the sync is the version.
 `frozen/` holds recordings that the encoder of the frozen scheme made, 16
 bit and with a quarter second of silence before and after, of memes from the
 call signs RICK, CATS and DOGE, that every decoder has to get: a ping, BPSK
@@ -635,10 +636,11 @@ channel, also near threshold:
 
 ## Workflow
 
-- Work on the `robusto` branch, the successor of `next`, whose air
-  interface is now frozen (see "Frozen air interface"); `next` only gets
-  minimal changes. A redesign of the air interface needs a new branch with
-  its own sync sequence.
+- Work on `main`. ROBUSTO started as the `robusto` branch of
+  [aicodix/modem](https://github.com/aicodix/modem) and is the successor of
+  NEXT, its `next` branch, whose air interface is frozen too and in use by
+  others. A redesign of the air interface needs a new repository with its
+  own sync sequence.
 - Commit messages are a single short lowercase line, such as
   "moved common header includes to common.hh". There is no body and
   no trailers: no `Co-Authored-By`, no session links.

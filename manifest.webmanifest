@@ -1,7 +1,7 @@
 {
-	"name": "OFDM Modem",
-	"short_name": "Modem",
-	"description": "Send and receive text over audio with the OFDM modem",
+	"name": "ROBUSTO OFDM Modem",
+	"short_name": "ROBUSTO",
+	"description": "Send and receive text over audio with the ROBUSTO OFDM modem",
 	"id": "./",
 	"start_url": "./",
 	"scope": "./",

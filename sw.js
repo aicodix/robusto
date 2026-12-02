@@ -4,7 +4,7 @@ Service worker that keeps the page and its modules for offline use
 Copyright 2026 Ahmet Inan <inan@aicodix.de>
 */
 
-const cache_name = "modem";
+const cache_name = "robusto";
 const files = [
 	"./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "version.js", "blake2s.js",
 	"encoder_44100.wasm", "encoder_48000.wasm", "decoder_44100.wasm", "decoder_48000.wasm"
