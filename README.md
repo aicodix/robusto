@@ -1,4 +1,6 @@
 
+<img src="icon.svg" width="192" alt="ROBUSTO's logo: a rattlesnake coiled round a cup of espresso, its head on the rim and its rattle raised behind the cup">
+
 ### ROBUSTO OFDM modem
 
 A robust OFDM data modem for audio channels, such as voice radios, sound cards and a speaker to a microphone: 2400 Hz wide, with polar codes and BPSK to QAM256, from 0.1 to 14 kb/s.
