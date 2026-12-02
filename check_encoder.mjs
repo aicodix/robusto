@@ -81,7 +81,7 @@ function encode(wasm, rate, mode, payload, call_sign, extra_noise = 0) {
 let passed = 0, failed = 0;
 const call_sign = base40("ANONYMOUS");
 for (const rate of [44100, 48000]) {
-	const module = new WebAssembly.Module(fs.readFileSync(`temp/encoder_${rate}.wasm`));
+	const module = new WebAssembly.Module(fs.readFileSync(`encoder_${rate}.wasm`));
 	const wasm = new WebAssembly.Instance(module).exports;
 	wasm.__wasm_call_ctors();
 	/* the payload of every mode with payload symbols, their count in the top three bits, the efficiency index in the low five */

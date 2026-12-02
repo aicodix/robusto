@@ -125,7 +125,7 @@ footer { color: silver; font-size: 0.8em; border-top: 1px solid gray; margin-top
 </fieldset>
 <div id="log"></div>
 <footer>
-<p>Copyright (C) 2026 by Ahmet Inan &lt;<a href="mailto:inan@aicodix.de">inan@aicodix.de</a>&gt;, <a href="https://github.com/aicodix/modem">source code</a>, version <a id="version" href="https://github.com/aicodix/modem/tree/robusto">robusto</a></p>
+<p>Copyright (C) 2026 by Ahmet Inan &lt;<a href="mailto:inan@aicodix.de">inan@aicodix.de</a>&gt;, <a href="https://github.com/aicodix/robusto">source code</a></p>
 <p>Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.</p>
 <p>DISCLAIMER: THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.</p>
 </footer>
@@ -377,7 +377,7 @@ function log(str, failed) {
 }
 async function load_decoder(rate) {
 	if (!decoders[rate]) {
-		const obj = await WebAssembly.instantiateStreaming(fetch("temp/decoder_" + rate + ".wasm"));
+		const obj = await WebAssembly.instantiateStreaming(fetch("decoder_" + rate + ".wasm"));
 		obj.instance.exports.__wasm_call_ctors();
 		decoders[rate] = obj.instance.exports;
 		analyzer_options(decoders[rate]);
@@ -719,7 +719,7 @@ async function decode_file(event) {
 }
 async function load(rate) {
 	if (!encoders[rate]) {
-		const obj = await WebAssembly.instantiateStreaming(fetch("temp/encoder_" + rate + ".wasm"));
+		const obj = await WebAssembly.instantiateStreaming(fetch("encoder_" + rate + ".wasm"));
 		obj.instance.exports.__wasm_call_ctors();
 		encoders[rate] = obj.instance.exports;
 	}

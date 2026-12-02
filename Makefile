@@ -38,34 +38,20 @@ play-modes: encode
 
 .PHONY: wasm
 
-wasm: temp/encoder_44100.wasm temp/encoder_48000.wasm temp/decoder_44100.wasm temp/decoder_48000.wasm
+wasm: encoder_44100.wasm encoder_48000.wasm decoder_44100.wasm decoder_48000.wasm
 
-temp/encoder_%.wasm: encoder_module.cc encoder.hh common.hh psk.hh qam.hh quantize.hh $(QUIRKS)
+encoder_%.wasm: encoder_module.cc encoder.hh common.hh psk.hh qam.hh quantize.hh $(QUIRKS)
 	$(WASMCXX) $(WASMFLAGS) $(WASMLDFLAGS) -DRATE=$* -o $@ $<
 
-temp/decoder_%.wasm: decoder_module.cc decoder.hh analyzer.hh common.hh raw_sync.hh psk.hh qam.hh quantize.hh $(QUIRKS)
+decoder_%.wasm: decoder_module.cc decoder.hh analyzer.hh common.hh raw_sync.hh psk.hh qam.hh quantize.hh $(QUIRKS)
 	$(WASMCXX) $(WASMFLAGS) $(WASMLDFLAGS) -DRATE=$* -o $@ $<
 
 .PHONY: check-wasm
 
-check-wasm: temp/encoder_44100.wasm temp/encoder_48000.wasm temp/decoder_44100.wasm temp/decoder_48000.wasm encode decode
+check-wasm: encoder_44100.wasm encoder_48000.wasm decoder_44100.wasm decoder_48000.wasm encode decode
 	node check_encoder.mjs
 	node check_decoder.mjs
 	node check_frozen.mjs
-
-.PHONY: pages
-
-# a snapshot of the page and its modules for GitHub Pages, served from the docs directory
-# the page shows the commit it was built from, "-dirty" if files outside of docs differ from it
-pages: index.html manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png temp/encoder_44100.wasm temp/encoder_48000.wasm temp/decoder_44100.wasm temp/decoder_48000.wasm
-	mkdir -p docs/temp
-	hash=$$(git rev-parse --short HEAD) && \
-	version=$$hash$$(git diff --quiet HEAD -- . ':!docs' || echo -dirty) && \
-	grep -q 'tree/robusto">robusto<' index.html && \
-	sed 's#tree/robusto">robusto<#tree/'$$hash'">'$$version'<#' index.html > docs/index.html
-	cp manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png docs/
-	cp temp/encoder_44100.wasm temp/encoder_48000.wasm temp/decoder_44100.wasm temp/decoder_48000.wasm docs/temp/
-	touch docs/.nojekyll
 
 .PHONY: webserver
 
@@ -85,5 +71,5 @@ polar_tables.hh: freezer nested
 .PHONY: clean
 
 clean:
-	rm -f encode decode freezer nested temp/*.wasm
+	rm -f encode decode freezer nested
 

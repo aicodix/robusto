@@ -7,7 +7,7 @@ Copyright 2026 Ahmet Inan <inan@aicodix.de>
 const cache_name = "modem";
 const files = [
 	"./", "index.html", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
-	"temp/encoder_44100.wasm", "temp/encoder_48000.wasm", "temp/decoder_44100.wasm", "temp/decoder_48000.wasm"
+	"encoder_44100.wasm", "encoder_48000.wasm", "decoder_44100.wasm", "decoder_48000.wasm"
 ];
 self.addEventListener("install", event => {
 	event.waitUntil(caches.open(cache_name).then(cache => cache.addAll(files)).then(() => self.skipWaiting()));

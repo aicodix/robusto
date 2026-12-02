@@ -60,7 +60,7 @@ function decode(wasm, samples) {
 let passed = 0, failed = 0;
 const modules = {};
 for (const rate of [44100, 48000]) {
-	modules[rate] = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(`temp/decoder_${rate}.wasm`))).exports;
+	modules[rate] = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(`decoder_${rate}.wasm`))).exports;
 	modules[rate].__wasm_call_ctors();
 }
 /* the payload of a frame is the text padded with zeros to the payload of its mode */

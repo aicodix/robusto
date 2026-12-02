@@ -176,9 +176,9 @@ Run `make clean` to remove the binaries.
 When a header joins the build, add it to the dependencies of `encode` and
 `decode` in the Makefile, but not `polar_tables.hh`, which has its own rule.
 
-`make wasm` builds the encoder and decoder modules `temp/encoder_44100.wasm`,
-`temp/encoder_48000.wasm`, `temp/decoder_44100.wasm` and
-`temp/decoder_48000.wasm` with clang for `wasm32`. `make check-wasm` runs
+`make wasm` builds the encoder and decoder modules `encoder_44100.wasm`,
+`encoder_48000.wasm`, `decoder_44100.wasm` and `decoder_48000.wasm` with
+clang for `wasm32`. `make check-wasm` runs
 `check_encoder.mjs` and `check_decoder.mjs` with Node.js: they encode random
 data in all modes and both rates with the encoder modules and decode it with
 the native `decode`, and the other way around with the native `encode` and
@@ -189,10 +189,11 @@ with the decoder modules and the native `decode` and compares them with
 the modules and serves the repository on http://127.0.0.1:8080/ only, and
 open `index.html` there. Any other static web server works too, as long as it
 sends `.wasm` as `application/wasm`.
-`make pages` builds the modules and copies the page and the modules to `docs/`,
-the snapshot GitHub Pages serves, so work on `robusto` doesn't change the public
-page until `docs/` is rebuilt and committed. The maintainer rebuilds and
-commits `docs/`: don't run `make pages` here, and leave `docs/` as it is.
+GitHub Pages serves the root of the repository as it is, without a build
+step: the page, its service worker and the modules, which are committed for
+that. Every push of them changes the public page. The maintainer rebuilds
+and commits the modules: don't commit them here, even if a build changes
+them.
 
 Everything is compiled with `-std=c++17 -O3 -ffast-math -fno-exceptions -fno-rtti`,
 so code must:

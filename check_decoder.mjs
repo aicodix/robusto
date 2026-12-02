@@ -44,11 +44,11 @@ function decode(wasm, samples) {
 
 let passed = 0, failed = 0;
 for (const rate of [44100, 48000]) {
-	const module = new WebAssembly.Module(fs.readFileSync(`temp/decoder_${rate}.wasm`));
+	const module = new WebAssembly.Module(fs.readFileSync(`decoder_${rate}.wasm`));
 	const wasm = new WebAssembly.Instance(module).exports;
 	wasm.__wasm_call_ctors();
 	/* the encoder module knows the payload of every mode */
-	const encoder = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(`temp/encoder_${rate}.wasm`))).exports;
+	const encoder = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(`encoder_${rate}.wasm`))).exports;
 	encoder.__wasm_call_ctors();
 	/* and which of them are BPSK modes, which the native encoder picks for negative seconds */
 	const payload_of = new Map(), bpsk = new Set();
