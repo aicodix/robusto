@@ -434,9 +434,33 @@ channel, also near threshold:
     many as before. On AWGN it cost at most 0.2 dB for 1/16 to 4/16, which
     the preamble limits anyway, and 0.5 to 0.6 dB for 6/16 and 8/16.
     Following only the current symbol gained more without noise, but cost
-    up to 1.3 dB on AWGN and lost frames where noise decides. The other
-    modes keep the averaging: no averaging would have cost them 1.3 to
-    1.9 dB on AWGN, and they aren't meant for such channels.
+    up to 1.3 dB on AWGN and lost frames where noise decides.
+  - The other modes choose how far to follow from each symbol, as a Kalman
+    filter would: the distance of the seed tones from the estimate is the
+    change of the channel plus their noise, as measured on the seed tones,
+    so the weight of the seed tones is one minus the noise over that
+    distance, at least a quarter, and two thirds of it for the spline. The
+    fixed halfway lagged behind on fading, and averaged too little on
+    static channels. With 64 seeds, CFO and SFO, at 48000 Hz, it decoded
+    QAM64 11/16 at an `awgn` level of -17 in 95 instead of 57 of 100
+    frames, and 16 instead of 1 of 60 at 44100 Hz, QAM256 12/16 at -23 in
+    99 instead of 61 of 100, QPSK 4/16 at -2.5 in 95 instead of 82 of 100,
+    on a Watterson channel with 2 ms and 1 Hz without much noise QPSK 4/16
+    in 55 instead of 47 of 80 and a denser mode of 1024 bytes in 4 s in 21
+    instead of 11 of 60, and as many as before at 0.1 and 0.2 Hz. A higher
+    weight, as following the current symbol, gained up to 62 of 80 there,
+    but lost about 0.5 dB on AWGN. BPSK keeps its fixed weights: on the
+    Watterson channel the adaptive ones decoded 34 instead of 41 of 60.
+- The seed decoder gets the real part of each seed tone times the
+  conjugate of its channel estimate, normalized by the mean power of the
+  channel on the seed tones, not the equalized seed tones. Dividing by the
+  channel amplified the noise of faded seed tones, and the clipping to the
+  range of the soft values gave them full weight: on a Watterson channel
+  with 2 ms and 1 Hz, it erased 15 symbols of 80 frames of QPSK 4/16, now
+  none, and 47 instead of 41 frames decoded, and BPSK 41 instead of 37 of
+  60 at an `awgn` level of -10. The average seed tone gets a
+  quarter of the range, and its scale hardly matters: half and twice that
+  decoded as many frames.
 - The noise of each tone is measured on known symbols only: the difference
   of the two sync symbols, then the seed tones, which take turns over all
   tones. Hard decisions on the payload get the noise of faded

@@ -272,8 +272,15 @@ struct Decoder : Common
 			tone[i] = fdom[bin(i+tone_off)];
 		for (int i = 0; i < tone_count; ++i)
 			demod[i] = demod_or_erase(tone[i], chan[i]);
+		// dividing by the channel amplifies the noise of the seed tones where they faded, and clipping gives them
+		// full weight, so take tone * conj(chan), which weighs each by its power, normalized to put the average at
+		// a quarter of the range, leaving room for the stronger ones
+		value seed_power = 0;
 		for (int i = 0; i < seed_tones; ++i)
-			seed[i] = clamp(std::nearbyint(127 * demod[i*block_length+seed_off].real()));
+			seed_power += norm(chan[i*block_length+seed_off]);
+		value seed_scale = seed_power > 0 ? 32 * seed_tones / seed_power : 0;
+		for (int i = 0; i < seed_tones; ++i)
+			seed[i] = clamp(std::nearbyint(seed_scale * (tone[i*block_length+seed_off] * conj(chan[i*block_length+seed_off])).real()));
 		seed_shuffle(seed_code, seed, false);
 		int seed_value = hadamard_decoder(seed_code);
 		bool erased = seed_value < 0;
@@ -311,11 +318,24 @@ struct Decoder : Common
 				// update all tones with the seed tones of this symbol, interpolated values with a lower weight
 				// keep the estimate where a seed tone changed far more than the median, as with a carrier.
 				// BPSK is for skywave, whose fading is faster, so it follows the seed tones of each symbol more
-				value seed_weight = mod_bits == 1 ? value(1) : value(0.5);
-				value data_weight = mod_bits == 1 ? value(2) / value(3) : value(1) / value(3);
+				value seed_weight = 1, data_weight = value(2) / value(3);
 				for (int i = 0; i < seed_tones; ++i)
 					sorted[i] = innov[i] = norm(tone[block_length*i+seed_off] - chan[block_length*i+seed_off]);
 				value limit = 10 * DSP::quick_select(sorted, seed_tones / 2, seed_tones);
+				// the other modes weigh the seed tones as a Kalman filter would: how far they are from the estimate
+				// is the change of the channel plus their noise, so the part of it that isn't noise is how much
+				// to trust them, at least a quarter, which averages over a few symbols on static channels
+				if (mod_bits != 1) {
+					value change = 0, noise = 0;
+					for (int i = 0; i < seed_tones; ++i) {
+						if (innov[i] <= limit) {
+							change += innov[i];
+							noise += tone_noise[block_length*i+seed_off];
+						}
+					}
+					seed_weight = change > 0 ? std::max(1 - noise / change, value(0.25)) : 1;
+					data_weight = seed_weight * value(2) / value(3);
+				}
 				for (int i = 0; i < seed_tones; ++i)
 					knots[i] = innov[i] <= limit ? tone[block_length*i+seed_off] : chan[block_length*i+seed_off];
 				DSP::UniformNaturalCubicSpline<seed_tones, cmplx, value> spline(knots, seed_off, block_length);
