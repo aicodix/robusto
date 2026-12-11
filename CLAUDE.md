@@ -421,6 +421,19 @@ channel, also near threshold:
 - The decoder doesn't trust the channel estimate of the sync for the whole
   frame. It tracks the channel with the seed tones of every symbol and
   weights the soft bits of each tone by its own channel power and noise.
+  - The equalized tones of the preamble symbol and the payload are not
+    erased when they are far off, unlike the ratios of the sync: the
+    weight of the channel power already discounts the faded tones, and
+    near threshold the channel estimate is noisy enough that erasing
+    tones twice as far as the constellation cost the meta data and the
+    payload. With 64 seeds, CFO and SFO, at an `awgn` level of -1 the
+    meta data of QPSK 3/16 decoded in 191 instead of 146 of 200 frames
+    and the payload in 190 instead of 4, BPSK 2/16 at 0 in 49 instead of
+    16 of 100, QPSK 4/16 at -2.5 in 100 instead of 95, on a Watterson
+    channel with 1 ms and 0.2 Hz in 69 instead of 58, and BPSK 2/16 with
+    2 ms and 1 Hz in 47 instead of 41 of 60. QAM64 and QAM256 near
+    threshold, and an interfering carrier 0 to 30 dB above the signal,
+    decoded as many frames as before.
   - Each symbol moves the estimate halfway to the seed tones and a third of
     the way to the spline between them, an average over a few symbols. On a
     Watterson channel with 1 Hz spread that lags behind the fading, which

@@ -126,6 +126,12 @@ struct Decoder : Common
 	{
 		return 1 - 2 * bit;
 	}
+	// the soft bits of each tone are weighted by its channel power, which already discounts the faded ones, so
+	// unlike demod_or_erase() nothing is erased: near threshold the noisy channel estimate put many tones far off
+	static cmplx equalize(cmplx tone, cmplx chan)
+	{
+		return norm(chan) > 0 ? tone / chan : 0;
+	}
 	static cmplx demod_or_erase(cmplx curr, cmplx prev)
 	{
 		if (norm(prev) > 0) {
@@ -271,7 +277,7 @@ struct Decoder : Common
 		for (int i = 0; i < tone_count; ++i)
 			tone[i] = fdom[bin(i+tone_off)];
 		for (int i = 0; i < tone_count; ++i)
-			demod[i] = demod_or_erase(tone[i], chan[i]);
+			demod[i] = equalize(tone[i], chan[i]);
 		// dividing by the channel amplifies the noise of the seed tones where they faded, and clipping gives them
 		// full weight, so take tone * conj(chan), which weighs each by its power, normalized to put the average at
 		// a quarter of the range, leaving room for the stronger ones
@@ -344,7 +350,7 @@ struct Decoder : Common
 						chan[i] = DSP::lerp(chan[i], knots[i/block_length], seed_weight);
 					} else {
 						chan[i] = DSP::lerp(chan[i], spline(i), data_weight);
-						demod[i] = demod_or_erase(tone[i], chan[i]);
+						demod[i] = equalize(tone[i], chan[i]);
 					}
 				}
 			}
