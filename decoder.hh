@@ -111,7 +111,9 @@ struct Decoder : Common
 	int symbol_pos;
 	int crc_bits;
 	DSP::Phasor<cmplx> osc;
-	int sample_count, countdown, pending;
+	// 64 bit, as 32 bit would overflow after about 12 hours at 48000 Hz
+	int64_t sample_count;
+	int countdown, pending;
 	// how many samples the preamble waited after the sync delay for the frame before to end
 	int late;
 	int symbol_index, bit_index, snr_count;
