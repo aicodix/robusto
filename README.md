@@ -156,7 +156,7 @@ These values have a meaning, the others are unassigned:
 
 `repeat` is a store and forward repeater, a digipeater, that runs until stopped, for example on a Raspberry Pi with a USB sound card between two radios or a single one.
 It reads the receiver as raw signed 16 bit little endian mono samples from stdin and writes the same to stdout for the transmitter, a sample out for each sample in, silence while it doesn't transmit.
-It decodes every frame, and once the channel was free for a while sends each again exactly as it came, in the same mode and with the same call sign and payload.
+It decodes every frame, and once the channel was free for a while sends each again exactly as it came, in the same mode and with the same call sign and payload. It keeps the seed value of each symbol it received and tries it first when sending, so a frame from this encoder goes out with the very seeds it was sent with, encoded about 24 times faster than with a search of its own.
 Frames waiting go out seamlessly, each sync right after the last symbol of the frame before, in one transmission that starts with a long leading noise, 8 symbols or about 1.1 seconds by default (`-n`), so VOX and squelch don't cut off the first frame.
 It receives seamless frames just as well.
 It doesn't repeat frames with its own call sign, nor one it heard or repeated within the last 60 seconds, so two repeaters within range of each other don't send the same frame back and forth.

@@ -185,6 +185,8 @@ struct Item
 	int oper_mode;
 	uint64_t hash;
 	std::vector<uint8_t> data;
+	// the seed value of each symbol as received, so the encoder doesn't search again
+	std::vector<int8_t> seeds;
 };
 
 // a frame heard or repeated lately, to not repeat it again
@@ -242,9 +244,9 @@ struct Repeater
 			hash = fnv1a(hash, data[i]);
 		return hash;
 	}
-	static int64_t cost(int length)
+	static int64_t cost(int length, int symbols)
 	{
-		return length + item_overhead;
+		return length + symbols + item_overhead;
 	}
 	int64_t samples(int ms)
 	{
@@ -286,7 +288,7 @@ struct Repeater
 		else
 			std::cerr << "ping " << (oper_mode & 31);
 	}
-	void received(int64_t call_sign, int oper_mode, const uint8_t *data, int length)
+	void received(int64_t call_sign, int oper_mode, const uint8_t *data, int length, const int8_t *seeds = nullptr, int symbols = 0)
 	{
 		std::cerr << "received from " << CallSign(call_sign) << ": ";
 		describe(oper_mode, length);
@@ -313,15 +315,15 @@ struct Repeater
 		}
 		// without the airtime to repeat what it hears, it runs out of memory and asks for airtime.
 		// A dropped frame isn't remembered, so it is repeated when sent again
-		if (memory_used + cost(length) > memory_max) {
+		if (memory_used + cost(length, symbols) > memory_max) {
 			std::cerr << ", out of memory, dropped" << std::endl;
 			if (!within(last_distress, distress_seconds))
 				distress = true;
 			return;
 		}
 		remember(hash);
-		queue.push_back(Item { call_sign, oper_mode, hash, std::vector<uint8_t>(data, data + length) });
-		memory_used += cost(length);
+		queue.push_back(Item { call_sign, oper_mode, hash, std::vector<uint8_t>(data, data + length), std::vector<int8_t>(seeds, seeds + symbols) });
+		memory_used += cost(length, symbols);
 		std::cerr << ", queued, " << queue.size() << " waiting in " << (memory_used + 1023) / 1024 << " of " << memory_max / 1024 << " KiB" << std::endl;
 	}
 	void events(int events)
@@ -344,7 +346,7 @@ struct Repeater
 		if (events & decoder_type::ping)
 			received(decoder.call_sign, decoder.oper_mode, nullptr, 0);
 		if (events & decoder_type::decoded_frame)
-			received(decoder.call_sign, decoder.oper_mode, decoder.data, decoder.data_bytes);
+			received(decoder.call_sign, decoder.oper_mode, decoder.data, decoder.data_bytes, decoder.seeds, decoder.symbol_count + 1);
 	}
 	void key(bool on)
 	{
@@ -359,7 +361,7 @@ struct Repeater
 			current = &queue.front();
 			current_queued = true;
 		} else if (own_ping >= 0) {
-			own = Item { conf.call_sign, own_ping, 0, {} };
+			own = Item { conf.call_sign, own_ping, 0, {}, {} };
 			own_ping = -1;
 			current = &own;
 			current_queued = false;
@@ -367,7 +369,7 @@ struct Repeater
 			return false;
 		}
 		encoder.setup(current->oper_mode);
-		encoder.begin(current->data.data(), current->data.size(), current->call_sign);
+		encoder.begin(current->data.data(), current->data.size(), current->call_sign, current->seeds.empty() ? nullptr : current->seeds.data());
 		std::cerr << "transmitting " << CallSign(current->call_sign) << ": ";
 		describe(current->oper_mode, current->data.size());
 		std::cerr << std::endl;
@@ -378,7 +380,7 @@ struct Repeater
 		if (!current_queued)
 			return;
 		remember(current->hash);
-		memory_used -= cost(current->data.size());
+		memory_used -= cost(current->data.size(), current->seeds.size());
 		queue.pop_front();
 	}
 	// the next samples of the transmission into the audio of the encoder: the leading noise, then the frames

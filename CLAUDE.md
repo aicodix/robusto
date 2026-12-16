@@ -13,7 +13,8 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   `arecord` and `aplay`: raw 16 bit samples in and out, one out for each in,
   a reader thread so the capture goes on while the decoder works through a
   long frame. Frames go out again exactly as received, in their
-  mode and with their call sign, once the decoder wasn't `busy()` for a
+  mode and with their call sign and the seed values received for their
+  symbols, which the encoder tries before searching, once the decoder wasn't `busy()` for a
   while, seamlessly back to back after a long leading noise for VOX and
   squelch, but not duplicates within a hold time nor the own call sign,
   and never pings: it answers a ping 1 with a pong, which also identifies
