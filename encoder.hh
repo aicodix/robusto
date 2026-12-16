@@ -31,6 +31,8 @@ struct Encoder : public Common
 	cmplx temp[tone_count];
 	value weight[guard_len];
 	value papr[symbols_max];
+	// seed values to try first, as a decoder received them, -1 for none
+	int8_t hints[symbols_max];
 	value audio[audio_max];
 	int audio_len;
 	int symbol_index, tone_index, meta_index, seed_start;
@@ -83,11 +85,13 @@ struct Encoder : public Common
 			for (int i = 0; i < symbol_len; ++i)
 				tdom[i] *= scale;
 		} else {
-			// start after the seed of the symbol before, so consecutive symbols rarely get the same seed
+			// keep a hint below 8 dB, as the search ends at the first below 7 dB and never leaves one above about
+			// 7.5 dB, so it only searches again where the hint came from a weaker search or from none.
+			// The search starts after the seed of the symbol before, so consecutive symbols rarely get the same seed
 			value best_papr = 1000;
 			int best_seed = seed_start;
-			for (int k = 0; k < 128; ++k) {
-				int seed_value = (seed_start + k) & 127;
+			int hint = hints[symbol_number];
+			auto attempt = [&](int seed_value, value good) {
 				for (int i = 0; i < tone_count; ++i)
 					temp[i] = tone[i];
 				seed_encode(seed_value);
@@ -120,7 +124,15 @@ struct Encoder : public Common
 					papr[symbol_number] = test_papr;
 					for (int i = 0; i < symbol_len; ++i)
 						tdom[i] = test[i];
-					if (test_papr < 5)
+					if (test_papr < good)
+						return true;
+				}
+				return false;
+			};
+			if (hint < 0 || !attempt(hint, value(6.3))) {
+				for (int k = 0; k < 128; ++k) {
+					int seed_value = (seed_start + k) & 127;
+					if (seed_value != hint && attempt(seed_value, value(5)))
 						break;
 				}
 			}
@@ -219,11 +231,14 @@ struct Encoder : public Common
 		tone_index = 0;
 		meta_index = 0;
 	}
-	bool begin(const uint8_t *payload, int length, int64_t call_sign)
+	// seeds, when given, holds a seed value for each symbol from the preamble symbol on, or -1, to try first
+	bool begin(const uint8_t *payload, int length, int64_t call_sign, const int8_t *seeds = nullptr)
 	{
 		symbol_index = -3;
 		if (length < 0)
 			return false;
+		for (int j = 0; j < symbols_max; ++j)
+			hints[j] = seeds && j <= symbol_count ? seeds[j] : -1;
 		for (int i = 0; i < data_bytes; ++i)
 			data[i] = i < length ? payload[i] : 0;
 		CODE::Xorshift32 scrambler;

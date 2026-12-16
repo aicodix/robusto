@@ -87,6 +87,9 @@ struct Decoder : Common
 	cmplx values[(symbols_max - 1) * data_tones];
 	code_type reenc[bits_max];
 	bool lost[symbols_max];
+	// the seed value of each symbol of the latest frame from the preamble symbol on, -1 when erased, for a
+	// repeater whose encoder tries them first
+	int8_t seeds[symbols_max];
 	cmplx fdom[symbol_len], tdom[symbol_len];
 	value index[tone_count], phase[tone_count];
 	value snr[symbols_max];
@@ -292,6 +295,7 @@ struct Decoder : Common
 		seed_shuffle(seed_code, seed, false);
 		int seed_value = hadamard_decoder(seed_code);
 		bool erased = seed_value < 0;
+		seeds[j] = erased ? -1 : seed_value;
 		lost[j] = erased;
 		if (erased && !j) {
 			events |= damaged_seed;

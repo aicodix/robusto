@@ -523,6 +523,14 @@ channel, also near threshold:
   Now it uses all 126 about evenly and never repeats one, with the same
   PAPR. Denser modulations mostly search all 128 seed values, so where they
   start doesn't matter. The decoder doesn't change.
+  - `begin()` can take a seed value for each symbol to try first, as the
+    decoder received them in `seeds`, -1 where erased, so a repeater
+    doesn't search again. A hint below 8 dB is kept, as about half of the
+    symbols end above 7 dB after searching all 128 seed values, the worst
+    at about 7.5 dB, so with the hints of a frame from this encoder the
+    repeated frame is bit-exact and about 24 times faster to encode, one
+    IFFT per symbol. Any other hint, from a weaker search, is tried first
+    and then the search runs as without one.
 - The interleaver triples ranked by `tools/rank.cc` replaced hand-picked
   ones whose pairs of indices clustered far beyond those of random
   permutations. Near threshold on static multipath and the Watterson
