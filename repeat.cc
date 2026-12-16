@@ -8,6 +8,7 @@ Copyright 2026 Ahmet Inan <inan@aicodix.de>
 #include <condition_variable>
 #include <csignal>
 #include <cerrno>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
@@ -17,6 +18,8 @@ Copyright 2026 Ahmet Inan <inan@aicodix.de>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include "decoder.hh"
 #include "encoder.hh"
 
@@ -549,6 +552,37 @@ struct Repeater
 	}
 };
 
+// tells systemd that samples still flow through, for a service with WatchdogSec, by a datagram to the socket
+// systemd names, a path or an abstract name after an @, so a repeater whose audio hangs is started again
+struct Watchdog
+{
+	int fd = -1;
+	sockaddr_un addr;
+	socklen_t len = 0;
+	Watchdog()
+	{
+		const char *name = std::getenv("NOTIFY_SOCKET");
+		if (!name || (name[0] != '/' && name[0] != '@'))
+			return;
+		size_t num = std::strlen(name);
+		if (num >= sizeof(addr.sun_path))
+			return;
+		std::memset(&addr, 0, sizeof(addr));
+		addr.sun_family = AF_UNIX;
+		std::memcpy(addr.sun_path, name, num);
+		if (name[0] == '@')
+			addr.sun_path[0] = 0;
+		len = offsetof(sockaddr_un, sun_path) + num;
+		fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	}
+	void alive()
+	{
+		static const char msg[] = "WATCHDOG=1";
+		if (fd >= 0)
+			sendto(fd, msg, sizeof(msg) - 1, MSG_NOSIGNAL, reinterpret_cast<sockaddr *>(&addr), len);
+	}
+};
+
 static bool write_all(const uint8_t *ptr, size_t left)
 {
 	while (left) {
@@ -574,7 +608,8 @@ int repeat(const Config &conf, PushToTalk *ptt)
 	const int chunk = 4096;
 	static int16_t input[chunk];
 	static uint8_t output[2 * chunk];
-	int64_t backlog = 0;
+	int64_t backlog = 0, flowed = 0;
+	Watchdog watchdog;
 	bool end = false;
 	int status = 0;
 	while (!quit) {
@@ -608,6 +643,11 @@ int repeat(const Config &conf, PushToTalk *ptt)
 			std::cerr << "Couldn't write output: " << strerror(errno) << std::endl;
 			status = 1;
 			break;
+		}
+		// a second of input decoded and its output written
+		if (!end && (flowed += num) >= rate) {
+			flowed -= rate;
+			watchdog.alive();
 		}
 	}
 	if (repeater->keyed)

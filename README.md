@@ -190,10 +190,14 @@ DynamicUser=yes
 SupplementaryGroups=audio dialout
 Restart=always
 RestartSec=5
+WatchdogSec=30
+NotifyAccess=all
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+With `WatchdogSec` the repeater tells `systemd` after every second of audio that went through it, so a sound card that hangs without an error, which `arecord` or `aplay` would wait on forever, gets it started again after 30 seconds. `NotifyAccess=all` lets it tell, as the shell is the main process of the service.
 
 Enable it with ```sudo systemctl enable --now repeat``` and follow it with ```journalctl -fu repeat```.
 
