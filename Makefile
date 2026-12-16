@@ -17,7 +17,7 @@ QUIRKS = quirks/algorithm quirks/cassert quirks/cmath quirks/cstdint quirks/cstd
 
 .PHONY: all
 
-all: encode decode wasm
+all: encode decode repeat wasm
 
 test: encode decode
 	head -c 1024 /dev/urandom | $(QEMU) ./encode audio.wav 48000 32 ANONYMOUS 5 -
@@ -28,6 +28,9 @@ encode: encode.cc encoder.hh native.hh common.hh psk.hh qam.hh quantize.hh
 
 decode: decode.cc decoder.hh native.hh common.hh raw_sync.hh psk.hh qam.hh quantize.hh
 	$(CXX) $(CXXFLAGS) $< -o $@
+
+repeat: repeat.cc decoder.hh encoder.hh common.hh raw_sync.hh psk.hh qam.hh quantize.hh
+	$(CXX) $(CXXFLAGS) -pthread $< -o $@
 
 .PHONY: play-modes
 
@@ -72,5 +75,5 @@ polar_tables.hh: freezer nested
 .PHONY: clean
 
 clean:
-	rm -f encode decode freezer nested
+	rm -f encode decode repeat freezer nested
 

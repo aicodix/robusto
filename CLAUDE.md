@@ -9,6 +9,18 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
 - `encode.cc`, `decode.cc`: the two programs, native drivers around the
   `Encoder` struct in `encoder.hh` and the `Decoder` struct in `decoder.hh`,
   both templated on sample rate.
+- `repeat.cc`: a digital repeater around both, for a Raspberry Pi between
+  `arecord` and `aplay`: raw 16 bit samples in and out, one out for each in,
+  a reader thread so the capture goes on while the decoder works through a
+  long frame. Frames and pings go out again exactly as received, in their
+  mode and with their call sign, once the decoder wasn't `busy()` for a
+  while, seamlessly back to back after a long leading noise for VOX and
+  squelch, but not duplicates within a hold time nor the own call sign.
+  Frames wait within a memory budget; one that doesn't fit is dropped and
+  not remembered, and the repeater sends a distress ping of its own call
+  sign right away, at most once a minute. An optional ping 0 of its own
+  call sign identifies it at the end of a transmission. PTT on RTS, DTR or
+  a command, and the input muted while transmitting, unless full duplex.
 - `native.hh`: what only the native programs need, such as iostream, WAV
   file I/O and `print_setup()`.
 - `encoder_module.cc`, `decoder_module.cc`, `quirks/`: the WebAssembly

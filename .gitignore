@@ -4,6 +4,7 @@
 *.dat
 encode
 decode
+repeat
 freezer
 !frozen/*.wav
 !frozen/*.txt

@@ -144,6 +144,49 @@ A ping is a frame without payload, only the call sign and a value from 0 to 31, 
 
 The decoder reports it as ```ping 7 received``` and writes no output file for it.
 
+### Digital Repeater
+
+`repeat` is a store and forward repeater, a digipeater, that runs until stopped, for example on a Raspberry Pi with a USB sound card between two radios or a single one.
+It reads the receiver as raw signed 16 bit little endian mono samples from stdin and writes the same to stdout for the transmitter, a sample out for each sample in, silence while it doesn't transmit.
+It decodes every frame and ping, and once the channel was free for a while sends each again exactly as it came, in the same mode and with the same call sign and payload.
+Frames waiting go out seamlessly, each sync right after the last symbol of the frame before, in one transmission that starts with a long leading noise, 8 symbols or about 1.1 seconds by default (`-n`), so VOX and squelch don't cut off the first frame.
+It receives seamless frames just as well.
+It doesn't repeat frames with its own call sign, nor one it heard or repeated within the last 60 seconds, so two repeaters within range of each other don't send the same frame back and forth.
+At the end of a transmission it identifies with a ping 0 of its own call sign, at most every 10 minutes, or never with `-i 0`.
+Frames wait in at most 16 MiB of memory (`-m`).
+Without the airtime to send them, it drops the frames that no longer fit and sends a distress signal right away, without waiting for a free channel: a ping 31 of its own call sign (`-x`), at most once a minute.
+As a half duplex radio can't receive while it transmits, the decoder hears silence then, unless asked for full duplex with `-f`.
+
+Build it on the Pi with ```make CXX="g++ -march=native" repeat``` and run it between `arecord` and `aplay`, here with PTT on the RTS line of the serial port of the interface:
+
+```
+arecord -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 1 | ./repeat -R /dev/ttyUSB0 48000 N0CALL | aplay -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 1 --buffer-time=200000
+```
+
+The transmitter stays keyed 300 milliseconds after the audio by default, which has to be longer than the buffer of `aplay`.
+Use `-D` for the DTR line, `-C COMMAND` to run `COMMAND 1` and `COMMAND 0`, for a GPIO or rigctl, or nothing for VOX.
+The transmitter is keyed right before the leading noise.
+`./repeat` without arguments lists all options.
+It logs to stderr and stops when `arecord` or `aplay` does, so let `systemd` start it again, for example with `/etc/systemd/system/repeat.service`:
+
+```
+[Unit]
+Description=ROBUSTO repeater
+After=sound.target
+
+[Service]
+ExecStart=/bin/sh -c 'arecord -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 1 | /usr/local/bin/repeat -R /dev/ttyUSB0 48000 N0CALL | aplay -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 1 --buffer-time=200000'
+DynamicUser=yes
+SupplementaryGroups=audio dialout
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable it with ```sudo systemctl enable --now repeat``` and follow it with ```journalctl -fu repeat```.
+
 ### Simulating
 
 Prerequisite: [disorders](https://github.com/aicodix/disorders)
