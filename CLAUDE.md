@@ -12,10 +12,12 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
 - `repeat.cc`: a digital repeater around both, for a Raspberry Pi between
   `arecord` and `aplay`: raw 16 bit samples in and out, one out for each in,
   a reader thread so the capture goes on while the decoder works through a
-  long frame. Frames and pings go out again exactly as received, in their
+  long frame. Frames go out again exactly as received, in their
   mode and with their call sign, once the decoder wasn't `busy()` for a
   while, seamlessly back to back after a long leading noise for VOX and
-  squelch, but not duplicates within a hold time nor the own call sign.
+  squelch, but not duplicates within a hold time nor the own call sign,
+  and never pings: it answers a ping 1 with a pong, which also identifies
+  it, and ignores all others.
   Frames wait within a memory budget; one that doesn't fit is dropped and
   not remembered, and the repeater sends a distress ping of its own call
   sign right away, at most once a minute. An optional ping 0 of its own
@@ -65,7 +67,11 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   of at most the given seconds, and of those the fewest symbols, as fewer
   symbols give about the same thresholds. A mode with
   mode >> 5 of zero is a ping, a frame without payload symbols, that only
-  carries the value mode & 31.
+  carries the value mode & 31. Its values `ping_normal` 0, a ping to be
+  ignored, `ping_request` 1, which asks every station that hears it for a
+  pong, a ping 0 of its own call sign, and `ping_distress` 31, a station
+  running out of memory for lack of airtime, are assigned, the others not.
+  They are only a convention on top of the frozen air interface.
   The xorshift
   triples of the interleaver were chosen from all with full period by the
   rank of the low and of the top bits of an index together with those of

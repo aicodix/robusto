@@ -170,7 +170,6 @@ struct Config
 {
 	int64_t call_sign = 0;
 	int id_minutes = 10;
-	int distress_value = 31;
 	int wait_ms = 500;
 	int tail_ms = 300;
 	int noise_symbols = 8;
@@ -217,7 +216,7 @@ struct Repeater
 	const Item *current = nullptr;
 	bool current_queued = false;
 	// what the transmission sends: the frames of the queue, then the ping of the own call sign, if any
-	bool from_queue = false, distress = false;
+	bool from_queue = false, distress = false, pong = false;
 	int own_ping = -1;
 	int64_t memory_max, memory_used = 0;
 	int phase = idle, countdown = 0, noise_left = 0, audio_pos = 0, audio_len = 0;
@@ -293,6 +292,18 @@ struct Repeater
 		describe(oper_mode, length);
 		if (call_sign == conf.call_sign) {
 			std::cerr << ", own call sign, not repeated" << std::endl;
+			return;
+		}
+		// pings are for the stations that hear them and never repeated, only a request gets an answer
+		if (!(oper_mode >> 5)) {
+			if ((oper_mode & 31) == Common::ping_request) {
+				std::cerr << ", answering with a pong" << std::endl;
+				pong = true;
+			} else if ((oper_mode & 31) == Common::ping_distress) {
+				std::cerr << ", distress signal, not repeated" << std::endl;
+			} else {
+				std::cerr << ", not repeated" << std::endl;
+			}
 			return;
 		}
 		uint64_t hash = hash_of(call_sign, oper_mode, data, length);
@@ -415,18 +426,20 @@ struct Repeater
 			}
 		}
 	}
-	// a distress signal is a ping of the own call sign with its own value, without the frames of the queue
+	// a distress signal is a ping of the own call sign, without the frames of the queue. Any ping of the own call
+	// sign also identifies the repeater
 	void transmit(bool help)
 	{
 		from_queue = !help;
 		own_ping = -1;
 		if (help) {
-			own_ping = conf.distress_value;
+			own_ping = Common::ping_distress;
 			last_distress = now;
 			last_id = now;
-		} else if (conf.id_minutes && !within(last_id, conf.id_minutes * 60)) {
-			// the identification at the end of a transmission, at most every so many minutes
-			own_ping = 0;
+		} else if (pong || (conf.id_minutes && !within(last_id, conf.id_minutes * 60))) {
+			// the pong, or the identification at the end of a transmission, at most every so many minutes
+			own_ping = Common::ping_normal;
+			pong = false;
 			last_id = now;
 		}
 		if (help)
@@ -456,7 +469,7 @@ struct Repeater
 			// right away, as waiting for a free channel is what filled the memory
 			distress = false;
 			transmit(true);
-		} else if (phase == idle && !queue.empty() && now - last_busy >= samples(conf.wait_ms)) {
+		} else if (phase == idle && (!queue.empty() || pong) && now - last_busy >= samples(conf.wait_ms)) {
 			transmit(false);
 		}
 		if (phase == tail) {
@@ -478,7 +491,7 @@ struct Repeater
 	}
 	bool done()
 	{
-		return phase == idle && queue.empty() && !distress && !decoder.busy();
+		return phase == idle && queue.empty() && !distress && !pong && !decoder.busy();
 	}
 };
 
@@ -562,12 +575,11 @@ static void usage(const char *name)
 {
 	std::cerr << "usage: " << name << " [OPTIONS] RATE CALLSIGN < RECEIVER > TRANSMITTER" << std::endl;
 	std::cerr << "raw signed 16 bit little endian mono samples at RATE of 44100 or 48000 Hz in and out" << std::endl;
-	std::cerr << "  -i MINUTES  identify with a ping of CALLSIGN at the end of a transmission, at most every MINUTES (10, 0 never)" << std::endl;
+	std::cerr << "  -i MINUTES  identify with a ping 0 of CALLSIGN at the end of a transmission, at most every MINUTES (10, 0 never)" << std::endl;
 	std::cerr << "  -w MS       wait until the channel was free for MS milliseconds before transmitting (500)" << std::endl;
 	std::cerr << "  -t MS       keep the transmitter keyed MS milliseconds after the audio, longer than the output buffer (300)" << std::endl;
 	std::cerr << "  -n SYMBOLS  start each transmission with SYMBOLS of leading noise of 41/300 seconds each, for VOX and squelch (8)" << std::endl;
 	std::cerr << "  -m KIB      keep at most KIB kibibytes of frames waiting for airtime (16384)" << std::endl;
-	std::cerr << "  -x VALUE    ping CALLSIGN with VALUE as distress signal, once out of memory, at most every minute (31)" << std::endl;
 	std::cerr << "  -s SECONDS  don't repeat a frame heard or repeated within the last SECONDS (60)" << std::endl;
 	std::cerr << "  -f          full duplex: keep receiving while transmitting" << std::endl;
 	std::cerr << "  -R DEVICE   key with the RTS line of serial DEVICE" << std::endl;
@@ -580,7 +592,7 @@ int main(int argc, char **argv)
 	Config conf;
 	PushToTalk ptt;
 	int opt;
-	while ((opt = getopt(argc, argv, "i:w:t:n:m:x:s:fR:D:C:")) != -1) {
+	while ((opt = getopt(argc, argv, "i:w:t:n:m:s:fR:D:C:")) != -1) {
 		bool good = true;
 		switch (opt) {
 		case 'i':
@@ -597,9 +609,6 @@ int main(int argc, char **argv)
 			break;
 		case 'm':
 			good = number(optarg, 1, 4194304, conf.memory_kib);
-			break;
-		case 'x':
-			good = number(optarg, 0, 31, conf.distress_value);
 			break;
 		case 's':
 			good = number(optarg, 0, 86400, conf.hold_seconds);

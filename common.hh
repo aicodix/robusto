@@ -132,6 +132,13 @@ struct Common
 		seed_shuffle(seed, seed_code, true);
 	}
 
+	// what the value of a ping means: nothing to answer, a request that every station that hears it answers
+	// with a ping of ping_normal, a pong, and the distress signal of a station that runs out of memory for
+	// lack of airtime. The other values are unassigned
+	static const int ping_normal = 0;
+	static const int ping_request = 1;
+	static const int ping_distress = 31;
+
 	// the bits per tone and k of the code rate k / 16 of each efficiency index, each set from the most robust
 	// to the least. First the pairs from QPSK 3 / 16 to QAM256 15 / 16 that no other pair beats in both bits
 	// per tone and threshold on AWGN, without those that add less than about 0.6 dB, then the BPSK modes for
