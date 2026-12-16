@@ -19,7 +19,10 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   squelch, but not duplicates within a hold time nor the own call sign,
   and never pings: it answers a ping 1 with a pong, which also identifies
   it, and ignores all others.
-  Frames wait within a memory budget; one that doesn't fit is dropped and
+  Frames wait in a ring of bytes of the memory budget, allocated and
+  touched once at start, each a header, its payload and its seeds, wrapping
+  around at the end, so nothing is allocated while running; one that
+  doesn't fit is dropped and
   not remembered, and the repeater sends a distress ping of its own call
   sign right away, at most once a minute. An optional ping 0 of its own
   call sign identifies it at the end of a transmission. PTT on RTS, DTR or

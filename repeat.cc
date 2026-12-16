@@ -12,11 +12,9 @@ Copyright 2026 Ahmet Inan <inan@aicodix.de>
 #include <cstring>
 #include <iomanip>
 #include <iostream>
-#include <deque>
 #include <mutex>
 #include <string>
 #include <thread>
-#include <vector>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
@@ -178,15 +176,20 @@ struct Config
 	bool full_duplex = false;
 };
 
-// a frame or a ping waiting to be repeated
-struct Item
+// what the queue keeps of a frame in front of its payload and seeds
+struct Header
 {
 	int64_t call_sign;
-	int oper_mode;
 	uint64_t hash;
-	std::vector<uint8_t> data;
+	int32_t oper_mode, length, symbols;
+};
+
+// the frame or ping the encoder sends, taken out of the queue or made up
+struct Item : Header
+{
+	uint8_t data[Common::data_max];
 	// the seed value of each symbol as received, so the encoder doesn't search again
-	std::vector<int8_t> seeds;
+	int8_t seeds[Common::symbols_max];
 };
 
 // a frame heard or repeated lately, to not repeat it again
@@ -202,20 +205,21 @@ struct Repeater
 	typedef Decoder<value, cmplx, rate> decoder_type;
 	typedef Encoder<value, cmplx, rate> encoder_type;
 	static const int seen_max = 1024;
-	// what an item takes besides its payload, so pings count too
-	static const int item_overhead = 64;
 	// at most one distress signal in this many seconds
 	static const int distress_seconds = 60;
 	enum { idle, noise, frame, stop, tail };
 	decoder_type decoder;
 	encoder_type encoder;
-	std::deque<Item> queue;
+	// the queue: one ring of bytes of the memory budget, made once, each frame a header, its payload and its
+	// seeds, wrapping around at the end, so nothing is allocated or freed while running and no room is lost
+	uint8_t *ring;
+	int64_t ring_head = 0;
+	int queued = 0;
 	Seen seen[seen_max];
 	Config conf;
 	PushToTalk *ptt;
-	// the ping of the own call sign, and the item the encoder sends, from the queue or not
-	Item own;
-	const Item *current = nullptr;
+	// what the encoder sends, the frame at the head of the queue or the ping of the own call sign
+	Item item;
 	bool current_queued = false;
 	// what the transmission sends: the frames of the queue, then the ping of the own call sign, if any
 	bool from_queue = false, distress = false, pong = false;
@@ -227,8 +231,23 @@ struct Repeater
 
 	Repeater(const Config &conf, PushToTalk *ptt) : conf(conf), ptt(ptt), memory_max(int64_t(conf.memory_kib) << 10)
 	{
+		// touched once, so the system gives it all now and not when it fills up
+		ring = new uint8_t[memory_max];
+		std::memset(ring, 0, memory_max);
 		for (int i = 0; i < seen_max; ++i)
 			seen[i] = { 0, -1 };
+	}
+	void put(int64_t pos, const void *src, int64_t len)
+	{
+		const uint8_t *buf = static_cast<const uint8_t *>(src);
+		for (int64_t i = 0; i < len; ++i)
+			ring[(pos + i) % memory_max] = buf[i];
+	}
+	void get(int64_t pos, void *dst, int64_t len)
+	{
+		uint8_t *buf = static_cast<uint8_t *>(dst);
+		for (int64_t i = 0; i < len; ++i)
+			buf[i] = ring[(pos + i) % memory_max];
 	}
 	static uint64_t fnv1a(uint64_t hash, uint8_t byte)
 	{
@@ -246,7 +265,7 @@ struct Repeater
 	}
 	static int64_t cost(int length, int symbols)
 	{
-		return length + symbols + item_overhead;
+		return sizeof(Header) + length + symbols;
 	}
 	int64_t samples(int ms)
 	{
@@ -322,9 +341,14 @@ struct Repeater
 			return;
 		}
 		remember(hash);
-		queue.push_back(Item { call_sign, oper_mode, hash, std::vector<uint8_t>(data, data + length), std::vector<int8_t>(seeds, seeds + symbols) });
+		Header head = { call_sign, hash, oper_mode, length, symbols };
+		int64_t tail = ring_head + memory_used;
+		put(tail, &head, sizeof(head));
+		put(tail + sizeof(head), data, length);
+		put(tail + sizeof(head) + length, seeds, symbols);
 		memory_used += cost(length, symbols);
-		std::cerr << ", queued, " << queue.size() << " waiting in " << (memory_used + 1023) / 1024 << " of " << memory_max / 1024 << " KiB" << std::endl;
+		++queued;
+		std::cerr << ", queued, " << queued << " waiting in " << (memory_used + 1023) / 1024 << " of " << memory_max / 1024 << " KiB" << std::endl;
 	}
 	void events(int events)
 	{
@@ -357,21 +381,22 @@ struct Repeater
 	// the next frame or ping of the transmission into the encoder, false if none is left
 	bool next_item()
 	{
-		if (from_queue && !queue.empty()) {
-			current = &queue.front();
+		if (from_queue && queued) {
+			get(ring_head, static_cast<Header *>(&item), sizeof(Header));
+			get(ring_head + sizeof(Header), item.data, item.length);
+			get(ring_head + sizeof(Header) + item.length, item.seeds, item.symbols);
 			current_queued = true;
 		} else if (own_ping >= 0) {
-			own = Item { conf.call_sign, own_ping, 0, {}, {} };
+			static_cast<Header &>(item) = { conf.call_sign, 0, own_ping, 0, 0 };
 			own_ping = -1;
-			current = &own;
 			current_queued = false;
 		} else {
 			return false;
 		}
-		encoder.setup(current->oper_mode);
-		encoder.begin(current->data.data(), current->data.size(), current->call_sign, current->seeds.empty() ? nullptr : current->seeds.data());
-		std::cerr << "transmitting " << CallSign(current->call_sign) << ": ";
-		describe(current->oper_mode, current->data.size());
+		encoder.setup(item.oper_mode);
+		encoder.begin(item.data, item.length, item.call_sign, item.symbols ? item.seeds : nullptr);
+		std::cerr << "transmitting " << CallSign(item.call_sign) << ": ";
+		describe(item.oper_mode, item.length);
 		std::cerr << std::endl;
 		return true;
 	}
@@ -379,9 +404,11 @@ struct Repeater
 	{
 		if (!current_queued)
 			return;
-		remember(current->hash);
-		memory_used -= cost(current->data.size(), current->seeds.size());
-		queue.pop_front();
+		remember(item.hash);
+		int64_t size = cost(item.length, item.symbols);
+		ring_head = (ring_head + size) % memory_max;
+		memory_used -= size;
+		--queued;
 	}
 	// the next samples of the transmission into the audio of the encoder: the leading noise, then the frames
 	// back to back, each sync right after the last symbol of the frame before, then the end of the last
@@ -471,7 +498,7 @@ struct Repeater
 			// right away, as waiting for a free channel is what filled the memory
 			distress = false;
 			transmit(true);
-		} else if (phase == idle && (!queue.empty() || pong) && now - last_busy >= samples(conf.wait_ms)) {
+		} else if (phase == idle && (queued || pong) && now - last_busy >= samples(conf.wait_ms)) {
 			transmit(false);
 		}
 		if (phase == tail) {
@@ -493,7 +520,7 @@ struct Repeater
 	}
 	bool done()
 	{
-		return phase == idle && queue.empty() && !distress && !pong && !decoder.busy();
+		return phase == idle && !queued && !distress && !pong && !decoder.busy();
 	}
 };
 
