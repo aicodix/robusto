@@ -13,7 +13,6 @@ Copyright 2026 Ahmet Inan <inan@aicodix.de>
 #include <iomanip>
 #include <iostream>
 #include <mutex>
-#include <string>
 #include <thread>
 #include <fcntl.h>
 #include <unistd.h>
@@ -131,11 +130,10 @@ struct Reader
 	}
 };
 
-// keys the transmitter with the RTS or DTR line of a serial port, or with a command
+// keys the transmitter with the RTS or DTR line of a serial port
 struct PushToTalk
 {
 	int fd = -1, line = 0;
-	const char *command = nullptr;
 	bool serial(const char *device, int which)
 	{
 		fd = open(device, O_RDWR | O_NOCTTY | O_NONBLOCK);
@@ -156,11 +154,6 @@ struct PushToTalk
 	{
 		if (fd >= 0 && ioctl(fd, on ? TIOCMBIS : TIOCMBIC, &line) < 0)
 			std::cerr << "PTT: " << strerror(errno) << std::endl;
-		if (command) {
-			std::string cmd = std::string(command) + (on ? " 1" : " 0");
-			if (std::system(cmd.c_str()))
-				std::cerr << "PTT command \"" << cmd << "\" failed" << std::endl;
-		}
 	}
 };
 
@@ -613,7 +606,6 @@ static void usage(const char *name)
 	std::cerr << "  -f          full duplex: keep receiving while transmitting" << std::endl;
 	std::cerr << "  -R DEVICE   key with the RTS line of serial DEVICE" << std::endl;
 	std::cerr << "  -D DEVICE   key with the DTR line of serial DEVICE" << std::endl;
-	std::cerr << "  -C COMMAND  key by running COMMAND with 1 and unkey with 0" << std::endl;
 }
 
 int main(int argc, char **argv)
@@ -621,7 +613,7 @@ int main(int argc, char **argv)
 	Config conf;
 	PushToTalk ptt;
 	int opt;
-	while ((opt = getopt(argc, argv, "i:w:t:n:m:s:fR:D:C:")) != -1) {
+	while ((opt = getopt(argc, argv, "i:w:t:n:m:s:fR:D:")) != -1) {
 		bool good = true;
 		switch (opt) {
 		case 'i':
@@ -653,9 +645,6 @@ int main(int argc, char **argv)
 			}
 			if (!ptt.serial(optarg, opt == 'R' ? TIOCM_RTS : TIOCM_DTR))
 				return 1;
-			break;
-		case 'C':
-			ptt.command = optarg;
 			break;
 		default:
 			good = false;

@@ -173,7 +173,7 @@ arecord -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 1 | ./repeat -R /d
 ```
 
 The transmitter stays keyed 300 milliseconds after the audio by default, which has to be longer than the buffer of `aplay`.
-Use `-D` for the DTR line, `-C COMMAND` to run `COMMAND 1` and `COMMAND 0`, for a GPIO or rigctl, or nothing for VOX.
+Use `-D` for the DTR line, or neither for VOX.
 The transmitter is keyed right before the leading noise.
 `./repeat` without arguments lists all options.
 It logs to stderr and stops when `arecord` or `aplay` does, so let `systemd` start it again, for example with `/etc/systemd/system/repeat.service`:
