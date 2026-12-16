@@ -163,7 +163,7 @@ A time-out timer ends a transmission after 60 seconds (`-T`): it starts another 
 It doesn't repeat frames with its own call sign, nor one it heard or repeated within the last 60 seconds, so two repeaters within range of each other don't send the same frame back and forth.
 Pings are for the stations that hear them, so it never repeats them, of any value: it answers a ping 1 with a pong, a ping 0 of its own call sign, and ignores all others.
 At the end of a transmission it identifies with a ping 0 of its own call sign, at most every 10 minutes, or never with `-i 0`.
-Frames wait in a ring of 16 MiB of memory (`-m`), taken once at start, so the repeater uses the same memory however long it runs.
+Frames wait in a ring of 1 MiB of memory (`-m`), taken once at start, so the repeater uses the same memory however long it runs, about 14 MB in all, most of it the decoder. That holds about 18 minutes of airtime in the densest mode, far more in the robust ones, and at least 15 of the largest frames of 64 KiB.
 Without the airtime to send them, it drops the frames that no longer fit and sends a distress signal right away, without waiting for a free channel: a ping 31 of its own call sign, at most once a minute.
 As a half duplex radio can't receive while it transmits, the decoder hears silence then, unless asked for full duplex with `-f`.
 

@@ -182,7 +182,7 @@ struct Config
 	int tail_ms = 300;
 	int noise_symbols = 8;
 	int hold_seconds = 60;
-	int memory_kib = 16384;
+	int memory_kib = 1024;
 	int timeout_seconds = 60;
 	bool full_duplex = false;
 	bool quiet = false;
@@ -687,7 +687,7 @@ static void usage(const char *name)
 	std::cerr << "  -w MS       wait until the channel was free for MS milliseconds before transmitting (500)" << std::endl;
 	std::cerr << "  -t MS       keep the transmitter keyed MS milliseconds after the audio, longer than the output buffer (300)" << std::endl;
 	std::cerr << "  -n SYMBOLS  start each transmission with SYMBOLS of leading noise of 41/300 seconds each, for VOX and squelch (8)" << std::endl;
-	std::cerr << "  -m KIB      keep at most KIB kibibytes of frames waiting for airtime (16384)" << std::endl;
+	std::cerr << "  -m KIB      keep at most KIB kibibytes of frames waiting for airtime (1024)" << std::endl;
 	std::cerr << "  -T SECONDS  start no frame that would end a transmission more than SECONDS after keying, the first aside (60)" << std::endl;
 	std::cerr << "  -s SECONDS  don't repeat a frame heard or repeated within the last SECONDS (60)" << std::endl;
 	std::cerr << "  -f          full duplex: keep receiving while transmitting" << std::endl;
