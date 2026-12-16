@@ -16,6 +16,7 @@ Copyright 2026 Ahmet Inan <inan@aicodix.de>
 #include <mutex>
 #include <thread>
 #include <fcntl.h>
+#include <termios.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -145,6 +146,19 @@ struct PushToTalk
 			return false;
 		}
 		line = which;
+		// the kernel drops both lines when the port closes, also when the repeater is killed, only with HUPCL
+		termios tio;
+		if (tcgetattr(fd, &tio) < 0) {
+			std::cerr << "Couldn't get the settings of \"" << device << "\": " << strerror(errno) << std::endl;
+			return false;
+		}
+		if (!(tio.c_cflag & HUPCL)) {
+			tio.c_cflag |= HUPCL;
+			if (tcsetattr(fd, TCSANOW, &tio) < 0) {
+				std::cerr << "Couldn't set HUPCL of \"" << device << "\": " << strerror(errno) << std::endl;
+				return false;
+			}
+		}
 		// opening the port raises both lines
 		int both = TIOCM_RTS | TIOCM_DTR;
 		if (ioctl(fd, TIOCMBIC, &both) < 0) {

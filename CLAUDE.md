@@ -28,7 +28,7 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   sign right away, at most once a minute. An optional ping 0 of its own
   call sign identifies it at the end of a transmission. It logs to stderr, nothing
   but errors with `-q`, and with `NOTIFY_SOCKET` sends systemd a
-  `WATCHDOG=1` after each second of samples through it. PTT on RTS or DTR, and the input muted while transmitting, unless full duplex.
+  `WATCHDOG=1` after each second of samples through it. PTT on RTS or DTR, with HUPCL so the kernel drops them when it dies, and the input muted while transmitting, unless full duplex.
 - `native.hh`: what only the native programs need, such as iostream, WAV
   file I/O and `print_setup()`.
 - `encoder_module.cc`, `decoder_module.cc`, `quirks/`: the WebAssembly
