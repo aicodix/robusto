@@ -25,7 +25,8 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   doesn't fit is dropped and
   not remembered, and the repeater sends a distress ping of its own call
   sign right away, at most once a minute. An optional ping 0 of its own
-  call sign identifies it at the end of a transmission. PTT on RTS or DTR, and the input muted while transmitting, unless full duplex.
+  call sign identifies it at the end of a transmission. It logs to stderr, nothing
+  but errors with `-q`. PTT on RTS or DTR, and the input muted while transmitting, unless full duplex.
 - `native.hh`: what only the native programs need, such as iostream, WAV
   file I/O and `print_setup()`.
 - `encoder_module.cc`, `decoder_module.cc`, `quirks/`: the WebAssembly

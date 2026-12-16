@@ -167,7 +167,11 @@ struct Config
 	int hold_seconds = 60;
 	int memory_kib = 16384;
 	bool full_duplex = false;
+	bool quiet = false;
 };
+
+// where the repeater logs what it does: stderr, or nowhere with -q, as a stream without a buffer writes nothing
+static std::ostream nowhere(nullptr);
 
 // what the queue keeps of a frame in front of its payload and seeds
 struct Header
@@ -222,7 +226,9 @@ struct Repeater
 	int64_t now = 0, last_busy = 0, last_id = -1, last_distress = -1;
 	bool keyed = false;
 
-	Repeater(const Config &conf, PushToTalk *ptt) : conf(conf), ptt(ptt), memory_max(int64_t(conf.memory_kib) << 10)
+	std::ostream &log;
+
+	Repeater(const Config &conf, PushToTalk *ptt) : conf(conf), ptt(ptt), memory_max(int64_t(conf.memory_kib) << 10), log(conf.quiet ? nowhere : std::cerr)
 	{
 		// touched once, so the system gives it all now and not when it fills up
 		ring = new uint8_t[memory_max];
@@ -293,42 +299,42 @@ struct Repeater
 	{
 		seen[find(hash)] = { hash, now };
 	}
-	static void describe(int oper_mode, int length)
+	void describe(int oper_mode, int length)
 	{
 		if (oper_mode >> 5)
-			std::cerr << "mode " << oper_mode << ", " << (2 << (oper_mode >> 5)) << " symbols, efficiency index " << (oper_mode & 31) << ", " << length << " bytes";
+			log << "mode " << oper_mode << ", " << (2 << (oper_mode >> 5)) << " symbols, efficiency index " << (oper_mode & 31) << ", " << length << " bytes";
 		else
-			std::cerr << "ping " << (oper_mode & 31);
+			log << "ping " << (oper_mode & 31);
 	}
 	void received(int64_t call_sign, int oper_mode, const uint8_t *data, int length, const int8_t *seeds = nullptr, int symbols = 0)
 	{
-		std::cerr << "received from " << CallSign(call_sign) << ": ";
+		log << "received from " << CallSign(call_sign) << ": ";
 		describe(oper_mode, length);
 		if (call_sign == conf.call_sign) {
-			std::cerr << ", own call sign, not repeated" << std::endl;
+			log << ", own call sign, not repeated" << std::endl;
 			return;
 		}
 		// pings are for the stations that hear them and never repeated, only a request gets an answer
 		if (!(oper_mode >> 5)) {
 			if ((oper_mode & 31) == Common::ping_request) {
-				std::cerr << ", answering with a pong" << std::endl;
+				log << ", answering with a pong" << std::endl;
 				pong = true;
 			} else if ((oper_mode & 31) == Common::ping_distress) {
-				std::cerr << ", distress signal, not repeated" << std::endl;
+				log << ", distress signal, not repeated" << std::endl;
 			} else {
-				std::cerr << ", not repeated" << std::endl;
+				log << ", not repeated" << std::endl;
 			}
 			return;
 		}
 		uint64_t hash = hash_of(call_sign, oper_mode, data, length);
 		if (duplicate(hash)) {
-			std::cerr << ", repeated or heard within the last " << conf.hold_seconds << " seconds, not repeated" << std::endl;
+			log << ", repeated or heard within the last " << conf.hold_seconds << " seconds, not repeated" << std::endl;
 			return;
 		}
 		// without the airtime to repeat what it hears, it runs out of memory and asks for airtime.
 		// A dropped frame isn't remembered, so it is repeated when sent again
 		if (memory_used + cost(length, symbols) > memory_max) {
-			std::cerr << ", out of memory, dropped" << std::endl;
+			log << ", out of memory, dropped" << std::endl;
 			if (!within(last_distress, distress_seconds))
 				distress = true;
 			return;
@@ -341,25 +347,25 @@ struct Repeater
 		put(tail + sizeof(head) + length, seeds, symbols);
 		memory_used += cost(length, symbols);
 		++queued;
-		std::cerr << ", queued, " << queued << " waiting in " << (memory_used + 1023) / 1024 << " of " << memory_max / 1024 << " KiB" << std::endl;
+		log << ", queued, " << queued << " waiting in " << (memory_used + 1023) / 1024 << " of " << memory_max / 1024 << " KiB" << std::endl;
 	}
 	void events(int events)
 	{
 		// a ping is reported when received
 		if (events & decoder_type::read_meta && !(events & decoder_type::ping)) {
-			std::cerr << "frame from " << CallSign(decoder.call_sign) << ": ";
+			log << "frame from " << CallSign(decoder.call_sign) << ": ";
 			if (events & decoder_type::known_mode)
 				describe(decoder.meta_mode, decoder.data_bytes);
 			else
-				std::cerr << "unsupported mode " << decoder.meta_mode;
-			std::cerr << std::endl;
+				log << "unsupported mode " << decoder.meta_mode;
+			log << std::endl;
 		}
 		if (events & decoder_type::unsupported_call)
-			std::cerr << "unsupported call sign" << std::endl;
+			log << "unsupported call sign" << std::endl;
 		if (events & decoder_type::preamble_error)
-			std::cerr << "preamble decoding error" << std::endl;
+			log << "preamble decoding error" << std::endl;
 		if (events & decoder_type::payload_error)
-			std::cerr << "payload decoding error" << std::endl;
+			log << "payload decoding error" << std::endl;
 		if (events & decoder_type::ping)
 			received(decoder.call_sign, decoder.oper_mode, nullptr, 0);
 		if (events & decoder_type::decoded_frame)
@@ -369,7 +375,7 @@ struct Repeater
 	{
 		keyed = on;
 		ptt->set(on);
-		std::cerr << (on ? "transmitter on" : "transmitter off") << std::endl;
+		log << (on ? "transmitter on" : "transmitter off") << std::endl;
 	}
 	// the next frame or ping of the transmission into the encoder, false if none is left
 	bool next_item()
@@ -388,9 +394,9 @@ struct Repeater
 		}
 		encoder.setup(item.oper_mode);
 		encoder.begin(item.data, item.length, item.call_sign, item.symbols ? item.seeds : nullptr);
-		std::cerr << "transmitting " << CallSign(item.call_sign) << ": ";
+		log << "transmitting " << CallSign(item.call_sign) << ": ";
 		describe(item.oper_mode, item.length);
-		std::cerr << std::endl;
+		log << std::endl;
 		return true;
 	}
 	void finish_item()
@@ -465,7 +471,7 @@ struct Repeater
 			last_id = now;
 		}
 		if (help)
-			std::cerr << "out of memory, sending distress signal" << std::endl;
+			log << "out of memory, sending distress signal" << std::endl;
 		key(true);
 		// the first frame of a transmission comes after a long leading noise, so VOX and squelch don't cut it off
 		phase = noise;
@@ -604,6 +610,7 @@ static void usage(const char *name)
 	std::cerr << "  -m KIB      keep at most KIB kibibytes of frames waiting for airtime (16384)" << std::endl;
 	std::cerr << "  -s SECONDS  don't repeat a frame heard or repeated within the last SECONDS (60)" << std::endl;
 	std::cerr << "  -f          full duplex: keep receiving while transmitting" << std::endl;
+	std::cerr << "  -q          quiet: log nothing but errors" << std::endl;
 	std::cerr << "  -R DEVICE   key with the RTS line of serial DEVICE" << std::endl;
 	std::cerr << "  -D DEVICE   key with the DTR line of serial DEVICE" << std::endl;
 }
@@ -613,7 +620,7 @@ int main(int argc, char **argv)
 	Config conf;
 	PushToTalk ptt;
 	int opt;
-	while ((opt = getopt(argc, argv, "i:w:t:n:m:s:fR:D:")) != -1) {
+	while ((opt = getopt(argc, argv, "i:w:t:n:m:s:fqR:D:")) != -1) {
 		bool good = true;
 		switch (opt) {
 		case 'i':
@@ -636,6 +643,9 @@ int main(int argc, char **argv)
 			break;
 		case 'f':
 			conf.full_duplex = true;
+			break;
+		case 'q':
+			conf.quiet = true;
 			break;
 		case 'R':
 		case 'D':

@@ -196,6 +196,18 @@ WantedBy=multi-user.target
 
 Enable it with ```sudo systemctl enable --now repeat``` and follow it with ```journalctl -fu repeat```.
 
+The repeater never writes a file, but the journal may: it keeps its log on the SD card when `/var/log/journal` exists.
+To keep the whole journal in RAM, at most 16 MiB of it, gone at each boot, put this into `/etc/systemd/journald.conf.d/volatile.conf` and run ```sudo systemctl restart systemd-journald```:
+
+```
+[Journal]
+Storage=volatile
+RuntimeMaxUse=16M
+```
+
+If `rsyslog` is installed, it copies the journal into `/var/log` too, so remove it.
+With `-q` the repeater logs nothing but errors, which needs no setup at all, but leaves nothing to look at when a site misbehaves.
+
 ### Simulating
 
 Prerequisite: [disorders](https://github.com/aicodix/disorders)
