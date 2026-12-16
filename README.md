@@ -159,6 +159,7 @@ It reads the receiver as raw signed 16 bit little endian mono samples from stdin
 It decodes every frame, and once the channel was free for a while sends each again exactly as it came, in the same mode and with the same call sign and payload. It keeps the seed value of each symbol it received and tries it first when sending, so a frame from this encoder goes out with the very seeds it was sent with, encoded about 24 times faster than with a search of its own.
 Frames waiting go out seamlessly, each sync right after the last symbol of the frame before, in one transmission that starts with a long leading noise, 8 symbols or about 1.1 seconds by default (`-n`), so VOX and squelch don't cut off the first frame.
 It receives seamless frames just as well.
+A time-out timer ends a transmission after 60 seconds (`-T`): it starts another frame only if that ends within the time, the first one always, and the frames left wait for the next free channel, so others get the channel back.
 It doesn't repeat frames with its own call sign, nor one it heard or repeated within the last 60 seconds, so two repeaters within range of each other don't send the same frame back and forth.
 Pings are for the stations that hear them, so it never repeats them, of any value: it answers a ping 1 with a pong, a ping 0 of its own call sign, and ignores all others.
 At the end of a transmission it identifies with a ping 0 of its own call sign, at most every 10 minutes, or never with `-i 0`.

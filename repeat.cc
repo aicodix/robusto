@@ -166,6 +166,7 @@ struct Config
 	int noise_symbols = 8;
 	int hold_seconds = 60;
 	int memory_kib = 16384;
+	int timeout_seconds = 60;
 	bool full_duplex = false;
 	bool quiet = false;
 };
@@ -223,7 +224,8 @@ struct Repeater
 	int own_ping = -1;
 	int64_t memory_max, memory_used = 0;
 	int phase = idle, countdown = 0, noise_left = 0, audio_pos = 0, audio_len = 0;
-	int64_t now = 0, last_busy = 0, last_id = -1, last_distress = -1;
+	int64_t now = 0, last_busy = 0, last_id = -1, last_distress = -1, keyed_at = 0;
+	int sent = 0;
 	bool keyed = false;
 
 	std::ostream &log;
@@ -377,14 +379,36 @@ struct Repeater
 		ptt->set(on);
 		log << (on ? "transmitter on" : "transmitter off") << std::endl;
 	}
+	// samples on the air of a frame in the mode, from its leading noise to its closing guard interval
+	static int64_t airtime(int oper_mode)
+	{
+		int symbols = oper_mode >> 5 ? 2 << (oper_mode >> 5) : 0;
+		return int64_t(4 + symbols) * (rate / 300) * 41 + rate / 300;
+	}
+	// the time-out timer: a transmission takes another frame of the queue only if it ends within the time,
+	// the first one always, so the channel is free again for others and a frame never stays stuck
+	bool in_time()
+	{
+		if (!sent)
+			return true;
+		Header head;
+		get(ring_head, &head, sizeof(Header));
+		if (now - keyed_at + airtime(head.oper_mode) <= conf.timeout_seconds * int64_t(rate))
+			return true;
+		log << "time-out after " << sent << (sent == 1 ? " frame, " : " frames, ") << queued << " waiting" << std::endl;
+		return false;
+	}
 	// the next frame or ping of the transmission into the encoder, false if none is left
 	bool next_item()
 	{
+		if (from_queue && queued && !in_time())
+			from_queue = false;
 		if (from_queue && queued) {
 			get(ring_head, static_cast<Header *>(&item), sizeof(Header));
 			get(ring_head + sizeof(Header), item.data, item.length);
 			get(ring_head + sizeof(Header) + item.length, item.seeds, item.symbols);
 			current_queued = true;
+			++sent;
 		} else if (own_ping >= 0) {
 			static_cast<Header &>(item) = { conf.call_sign, 0, own_ping, 0, 0 };
 			own_ping = -1;
@@ -473,6 +497,8 @@ struct Repeater
 		if (help)
 			log << "out of memory, sending distress signal" << std::endl;
 		key(true);
+		keyed_at = now;
+		sent = 0;
 		// the first frame of a transmission comes after a long leading noise, so VOX and squelch don't cut it off
 		phase = noise;
 		noise_left = conf.noise_symbols;
@@ -608,6 +634,7 @@ static void usage(const char *name)
 	std::cerr << "  -t MS       keep the transmitter keyed MS milliseconds after the audio, longer than the output buffer (300)" << std::endl;
 	std::cerr << "  -n SYMBOLS  start each transmission with SYMBOLS of leading noise of 41/300 seconds each, for VOX and squelch (8)" << std::endl;
 	std::cerr << "  -m KIB      keep at most KIB kibibytes of frames waiting for airtime (16384)" << std::endl;
+	std::cerr << "  -T SECONDS  start no frame that would end a transmission more than SECONDS after keying, the first aside (60)" << std::endl;
 	std::cerr << "  -s SECONDS  don't repeat a frame heard or repeated within the last SECONDS (60)" << std::endl;
 	std::cerr << "  -f          full duplex: keep receiving while transmitting" << std::endl;
 	std::cerr << "  -q          quiet: log nothing but errors" << std::endl;
@@ -620,7 +647,7 @@ int main(int argc, char **argv)
 	Config conf;
 	PushToTalk ptt;
 	int opt;
-	while ((opt = getopt(argc, argv, "i:w:t:n:m:s:fqR:D:")) != -1) {
+	while ((opt = getopt(argc, argv, "i:w:t:n:m:T:s:fqR:D:")) != -1) {
 		bool good = true;
 		switch (opt) {
 		case 'i':
@@ -637,6 +664,9 @@ int main(int argc, char **argv)
 			break;
 		case 'm':
 			good = number(optarg, 1, 4194304, conf.memory_kib);
+			break;
+		case 'T':
+			good = number(optarg, 1, 3600, conf.timeout_seconds);
 			break;
 		case 's':
 			good = number(optarg, 0, 86400, conf.hold_seconds);

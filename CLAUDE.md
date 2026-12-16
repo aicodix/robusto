@@ -16,7 +16,8 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   mode and with their call sign and the seed values received for their
   symbols, which the encoder tries before searching, once the decoder wasn't `busy()` for a
   while, seamlessly back to back after a long leading noise for VOX and
-  squelch, but not duplicates within a hold time nor the own call sign,
+  squelch, each transmission taking only the frames that end within the
+  time-out (`-T`, 60 seconds), the first always, but not duplicates within a hold time nor the own call sign,
   and never pings: it answers a ping 1 with a pong, which also identifies
   it, and ignores all others.
   Frames wait in a ring of bytes of the memory budget, allocated and
