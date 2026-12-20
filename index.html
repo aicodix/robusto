@@ -68,6 +68,10 @@ footer { color: silver; font-size: 0.8em; border-top: 1px solid gray; margin-top
 <span id="usage"></span>
 </p>
 <p>
+<label>leading noise <input type="range" id="lead" min="1" max="15" value="1"> <span id="lead-value"></span></label>
+<button id="test">test</button>
+</p>
+<p>
 <label><input type="checkbox" id="ptt"> PTT by 12 kHz tone on the right channel</label>
 <label>level <input type="range" id="ptt-level" min="-40" max="0" value="-6"> <span id="ptt-level-value"></span></label>
 </p>
@@ -746,10 +750,18 @@ function update() {
 	const time = duration(wasm.symbol_count());
 	info.textContent = mode_name(wasm) + ", " + time.toFixed(1) + "s, " + (8 * capacity / time / 1000).toFixed(1) + "kb/s";
 }
-/* a frame of the mode with the payload, or a ping with its value as the mode and no payload */
+/* symbols of leading noise before a frame, for VOX and squelch or a radio that takes its time to key */
+function lead() {
+	return Number(document.getElementById("lead").value);
+}
+function lead_controls() {
+	document.getElementById("lead-value").textContent = (41 / 300 * lead()).toFixed(2) + "s";
+}
+/* a frame of the mode with the payload, a ping with its value as the mode and no payload, or without a payload given
+only the leading noise, at the level of a frame and carrying nothing */
 function encode(silence, mode, payload) {
 	const call_sign = base40(document.getElementById("call-sign").value.trim());
-	if (call_sign <= 0n || call_sign >= 262144000000000n)
+	if (payload && (call_sign <= 0n || call_sign >= 262144000000000n))
 		throw new Error("unsupported call sign");
 	const rate = context.sampleRate;
 	const chunks = [new Float32Array(Math.round(silence * rate))];
@@ -758,11 +770,15 @@ function encode(silence, mode, payload) {
 	if (len < 0)
 		throw new Error("message too long for at most " + seconds() + " seconds: " + payload.length + " bytes");
 	take(len);
-	new Uint8Array(wasm.memory.buffer, wasm.payload.value, payload.length).set(payload);
-	if (wasm.begin(payload.length, call_sign) < 0)
-		throw new Error("encoding failed");
-	while ((len = wasm.next()) > 0)
-		take(len);
+	for (let i = 1; i < lead(); ++i)
+		take(wasm.noise());
+	if (payload) {
+		new Uint8Array(wasm.memory.buffer, wasm.payload.value, payload.length).set(payload);
+		if (wasm.begin(payload.length, call_sign) < 0)
+			throw new Error("encoding failed");
+		while ((len = wasm.next()) > 0)
+			take(len);
+	}
 	take(wasm.stop());
 	chunks.push(new Float32Array(Math.round(silence * rate)));
 	const samples = new Float32Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
@@ -806,11 +822,12 @@ function wav_file(samples, rate) {
 		view.setFloat32(44 + 4 * i, samples[i], true);
 	return new Blob([view.buffer], { type: "audio/wav" });
 }
-async function play(ping) {
+/* plays what encode() makes of the mode and payload that what() gives once the encoder is there */
+async function play(what) {
 	try {
 		await wake(!listening);
 		const silence = 0.1, rate = context.sampleRate, ptt = document.getElementById("ptt").checked;
-		const samples = ping ? encode(silence, Number(document.getElementById("ping-value").value), new Uint8Array(0)) : encode(silence, oper_mode(), message());
+		const samples = encode(silence, ...what());
 		/* a single channel plays on both sides, so the frame stays off the right one only with the tone */
 		const buffer = context.createBuffer(ptt ? 2 : 1, samples.length, rate);
 		buffer.copyToChannel(samples, 0);
@@ -857,8 +874,11 @@ async function main() {
 	document.getElementById("message").addEventListener("input", edit_message);
 	document.getElementById("send-file").addEventListener("change", load_send_file);
 	document.getElementById("download").addEventListener("click", () => download(received));
-	document.getElementById("play").addEventListener("click", () => play(false));
-	document.getElementById("ping").addEventListener("click", () => play(true));
+	document.getElementById("play").addEventListener("click", () => play(() => [oper_mode(), message()]));
+	document.getElementById("ping").addEventListener("click", () => play(() => [Number(document.getElementById("ping-value").value), new Uint8Array(0)]));
+	document.getElementById("test").addEventListener("click", () => play(() => [0]));
+	document.getElementById("lead").addEventListener("input", lead_controls);
+	lead_controls();
 	document.getElementById("save").addEventListener("click", save);
 	document.getElementById("listen").addEventListener("click", listen);
 	document.getElementById("stop").addEventListener("click", () => {

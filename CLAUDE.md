@@ -49,6 +49,8 @@ and a decoder that recovers it, with polar codes and PSK/QAM modulations in a
   redraws while at least one of them is on. With PTT by tone it plays two
   channels, the frame on the left and a 12 kHz sine on the right from the
   leading noise to the end of the frame, for an interface that keys by it.
+  A slider sets the leading noise, 1 to 15 symbols, and a test plays only
+  that noise, as in Rattlechan.
 - `sw.js`, `manifest.webmanifest`, `version.js`, `version.mjs`,
   `blake2s.js`, `check_version.mjs`, the modules `encoder_*.wasm` and
   `decoder_*.wasm`: the service worker that keeps the page for offline use,
