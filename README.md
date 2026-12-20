@@ -152,6 +152,13 @@ These values have a meaning, the others are unassigned:
 |     1 | A request: every station that hears it answers with a pong, a ping 0 of its own call sign |
 |    31 | A distress signal: the station runs out of memory for lack of airtime |
 
+### PTT by Tone
+
+A radio interface can key the transmitter by a tone instead of VOX: the left channel carries the frame, the right one a 12 kHz sine for as long as the transmission lasts, from the start of the leading noise to the end of the last symbol.
+The transmitter is released as soon as the interface notices the end of the tone, which can be much sooner than VOX does, and also when the program dies or the cable falls out.
+On the page, turn on "PTT by 12 kHz tone" before playing. Saved WAV files keep their single channel without the tone.
+The level of the tone is in dB of a full scale sine. At the default of -6 dB it has about the power of the frame.
+
 ### Digital Repeater
 
 `repeat` is a store and forward repeater, a digipeater, that runs until stopped, for example on a Raspberry Pi with a USB sound card between two radios or a single one.

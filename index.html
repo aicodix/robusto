@@ -67,6 +67,10 @@ footer { color: silver; font-size: 0.8em; border-top: 1px solid gray; margin-top
 <button id="save">save WAV</button>
 <span id="usage"></span>
 </p>
+<p>
+<label><input type="checkbox" id="ptt"> PTT by 12 kHz tone on the right channel</label>
+<label>level <input type="range" id="ptt-level" min="-40" max="0" value="-6"> <span id="ptt-level-value"></span></label>
+</p>
 <p id="status">loading ..</p>
 <h2>Receive</h2>
 <p>
@@ -769,6 +773,19 @@ function encode(silence, mode, payload) {
 	}
 	return samples;
 }
+/* keys the transmitter while it lasts: a 12 kHz sine from the leading noise to the end of the frame, silence before and
+after. Its period in samples is that of 300 Hz, as is the length of every symbol, so it starts and ends at a zero */
+function ptt_tone(length, silence, rate, dB) {
+	const tone = new Float32Array(length), period = rate / 300, amplitude = 10 ** (dB / 20);
+	for (let i = silence; i < length - silence; ++i)
+		tone[i] = amplitude * Math.sin(2 * Math.PI * ((i - silence) * 40 % period) / period);
+	return tone;
+}
+function ptt_controls() {
+	const level = document.getElementById("ptt-level");
+	level.disabled = !document.getElementById("ptt").checked;
+	document.getElementById("ptt-level-value").textContent = level.value + " dB";
+}
 function wav_file(samples, rate) {
 	const view = new DataView(new ArrayBuffer(44 + 4 * samples.length));
 	const text = (pos, str) => { for (let i = 0; i < str.length; ++i) view.setUint8(pos + i, str.charCodeAt(i)); };
@@ -792,9 +809,13 @@ function wav_file(samples, rate) {
 async function play(ping) {
 	try {
 		await wake(!listening);
-		const samples = ping ? encode(0.1, Number(document.getElementById("ping-value").value), new Uint8Array(0)) : encode(0.1, oper_mode(), message());
-		const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+		const silence = 0.1, rate = context.sampleRate, ptt = document.getElementById("ptt").checked;
+		const samples = ping ? encode(silence, Number(document.getElementById("ping-value").value), new Uint8Array(0)) : encode(silence, oper_mode(), message());
+		/* a single channel plays on both sides, so the frame stays off the right one only with the tone */
+		const buffer = context.createBuffer(ptt ? 2 : 1, samples.length, rate);
 		buffer.copyToChannel(samples, 0);
+		if (ptt)
+			buffer.copyToChannel(ptt_tone(samples.length, Math.round(silence * rate), rate, Number(document.getElementById("ptt-level").value)), 1);
 		const source = context.createBufferSource();
 		source.buffer = buffer;
 		source.connect(context.destination);
@@ -847,6 +868,9 @@ async function main() {
 	document.getElementById("wav-file").addEventListener("change", decode_file);
 	for (const id of ["meters-on", "spectrum-on", "rainbow", "spectrum-top", "scope-on", "gain", "intensity", "decay", "channel-on", "constellation-on"])
 		document.getElementById(id).addEventListener("input", analyzer_controls);
+	for (const id of ["ptt", "ptt-level"])
+		document.getElementById(id).addEventListener("input", ptt_controls);
+	ptt_controls();
 	const ping_value = document.getElementById("ping-value");
 	for (let value = 0; value < 32; ++value)
 		ping_value.add(new Option(value, value));
