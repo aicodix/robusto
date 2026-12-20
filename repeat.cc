@@ -186,6 +186,8 @@ struct Config
 	int timeout_seconds = 60;
 	bool full_duplex = false;
 	bool quiet = false;
+	bool tone = false;
+	int tone_dB = 0;
 };
 
 // where the repeater logs what it does: stderr, or nowhere with -q, as a stream without a buffer writes nothing
@@ -560,9 +562,41 @@ struct Repeater
 			return 0;
 		return encoder.audio[audio_pos++];
 	}
+	// from the first sample of the leading noise to the last one of the transmission, without the tail
+	bool on_air()
+	{
+		return phase != idle && phase != tail;
+	}
 	bool done()
 	{
 		return phase == idle && !queued && !distress && !pong && !decoder.busy();
+	}
+};
+
+// keys the transmitter by a 12 kHz sine on the right channel. Its period in samples is that of 300 Hz, as is the
+// length of every symbol, so it starts and ends at a zero
+template <typename value, int rate>
+struct Tone
+{
+	static const int period = rate / 300;
+	value sine[period];
+	int pos = 0;
+	Tone(int dB)
+	{
+		value amplitude = std::pow(value(10), dB / value(20));
+		for (int i = 0; i < period; ++i)
+			sine[i] = amplitude * std::sin(DSP::Const<value>::TwoPi() * (i * 40 % period) / period);
+	}
+	value step(bool on)
+	{
+		if (!on) {
+			pos = 0;
+			return 0;
+		}
+		value sample = sine[pos];
+		if (++pos >= period)
+			pos = 0;
+		return sample;
 	}
 };
 
@@ -611,6 +645,15 @@ static bool write_all(const uint8_t *ptr, size_t left)
 	return true;
 }
 
+template <typename value>
+static uint8_t *put_sample(uint8_t *out, value sample)
+{
+	int v = std::nearbyint(std::min(std::max(value(32767) * sample, value(-32768)), value(32767)));
+	*out++ = v & 255;
+	*out++ = (v >> 8) & 255;
+	return out;
+}
+
 template <typename value, typename cmplx, int rate>
 int repeat(const Config &conf, PushToTalk *ptt)
 {
@@ -621,7 +664,9 @@ int repeat(const Config &conf, PushToTalk *ptt)
 	auto *repeater = new Repeater<value, cmplx, rate>(conf, ptt);
 	const int chunk = 4096;
 	static int16_t input[chunk];
-	static uint8_t output[2 * chunk];
+	// two channels with the tone
+	static uint8_t output[4 * chunk];
+	Tone<value, rate> tone(conf.tone_dB);
 	int64_t backlog = 0, flowed = 0;
 	Watchdog watchdog;
 	bool end = false;
@@ -642,18 +687,18 @@ int repeat(const Config &conf, PushToTalk *ptt)
 			if (repeater->done())
 				break;
 		}
-		int out = 0;
+		uint8_t *out = output;
 		for (int i = 0; i < num; ++i) {
 			value sample = repeater->step(input[i] / value(32768));
 			// the output is paced by the input. When the decoder fell behind the input, while not transmitting,
 			// give up some silence, so the delay doesn't stay
 			if (repeater->phase == repeater->idle && !repeater->keyed && backlog > rate / 4)
 				continue;
-			int v = std::nearbyint(std::min(std::max(value(32767) * sample, value(-32768)), value(32767)));
-			output[out++] = v & 255;
-			output[out++] = (v >> 8) & 255;
+			out = put_sample(out, sample);
+			if (conf.tone)
+				out = put_sample(out, tone.step(repeater->on_air()));
 		}
-		if (out && !write_all(output, out)) {
+		if (out != output && !write_all(output, out - output)) {
 			std::cerr << "Couldn't write output: " << strerror(errno) << std::endl;
 			status = 1;
 			break;
@@ -682,7 +727,7 @@ static bool number(const char *str, int min, int max, int &result)
 static void usage(const char *name)
 {
 	std::cerr << "usage: " << name << " [OPTIONS] RATE CALLSIGN < RECEIVER > TRANSMITTER" << std::endl;
-	std::cerr << "raw signed 16 bit little endian mono samples at RATE of 44100 or 48000 Hz in and out" << std::endl;
+	std::cerr << "raw signed 16 bit little endian mono samples at RATE of 44100 or 48000 Hz in and out, stereo out with -P" << std::endl;
 	std::cerr << "  -i MINUTES  identify with a ping 0 of CALLSIGN at the end of a transmission, at most every MINUTES (10, 0 never)" << std::endl;
 	std::cerr << "  -w MS       wait until the channel was free for MS milliseconds before transmitting (500)" << std::endl;
 	std::cerr << "  -t MS       keep the transmitter keyed MS milliseconds after the audio, longer than the output buffer (300)" << std::endl;
@@ -694,6 +739,7 @@ static void usage(const char *name)
 	std::cerr << "  -q          quiet: log nothing but errors" << std::endl;
 	std::cerr << "  -R DEVICE   key with the RTS line of serial DEVICE" << std::endl;
 	std::cerr << "  -D DEVICE   key with the DTR line of serial DEVICE" << std::endl;
+	std::cerr << "  -P DB       key with a 12 kHz tone on the right channel, at DB from -60 to 0 of a full scale sine, -6 is about as loud as a frame" << std::endl;
 }
 
 int main(int argc, char **argv)
@@ -701,7 +747,7 @@ int main(int argc, char **argv)
 	Config conf;
 	PushToTalk ptt;
 	int opt;
-	while ((opt = getopt(argc, argv, "i:w:t:n:m:T:s:fqR:D:")) != -1) {
+	while ((opt = getopt(argc, argv, "i:w:t:n:m:T:s:fqR:D:P:")) != -1) {
 		bool good = true;
 		switch (opt) {
 		case 'i':
@@ -739,6 +785,10 @@ int main(int argc, char **argv)
 			}
 			if (!ptt.serial(optarg, opt == 'R' ? TIOCM_RTS : TIOCM_DTR))
 				return 1;
+			break;
+		case 'P':
+			good = number(optarg, -60, 0, conf.tone_dB);
+			conf.tone = true;
 			break;
 		default:
 			good = false;

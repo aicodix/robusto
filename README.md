@@ -162,7 +162,7 @@ The level of the tone is in dB of a full scale sine. At the default of -6 dB it 
 ### Digital Repeater
 
 `repeat` is a store and forward repeater, a digipeater, that runs until stopped, for example on a Raspberry Pi with a USB sound card between two radios or a single one.
-It reads the receiver as raw signed 16 bit little endian mono samples from stdin and writes the same to stdout for the transmitter, a sample out for each sample in, silence while it doesn't transmit.
+It reads the receiver as raw signed 16 bit little endian mono samples from stdin and writes the same to stdout for the transmitter, or stereo with PTT by tone, a sample out for each sample in, silence while it doesn't transmit.
 It decodes every frame, and once the channel was free for a while sends each again exactly as it came, in the same mode and with the same call sign and payload. It keeps the seed value of each symbol it received and tries it first when sending, so a frame from this encoder goes out with the very seeds it was sent with, encoded about 24 times faster than with a search of its own.
 Frames waiting go out seamlessly, each sync right after the last symbol of the frame before, in one transmission that starts with a long leading noise, 8 symbols or about 1.1 seconds by default (`-n`), so VOX and squelch don't cut off the first frame.
 It receives seamless frames just as well.
@@ -181,7 +181,13 @@ arecord -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 1 | ./repeat -R /d
 ```
 
 The transmitter stays keyed 300 milliseconds after the audio by default, which has to be longer than the buffer of `aplay`.
-Use `-D` for the DTR line, or neither for VOX.
+Use `-D` for the DTR line, `-P` for PTT by tone, or none of them for VOX.
+With `-P` the output has two channels, so `aplay` needs `-c 2`. The tone goes through the same buffers as the frames, so it keys and releases in step with them, and `-t` only says how long the receiver stays muted after the audio:
+
+```
+arecord -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 1 | ./repeat -P -6 48000 N0CALL | aplay -q -D plughw:CARD=Device -t raw -f S16_LE -r 48000 -c 2 --buffer-time=200000
+```
+
 The transmitter is keyed right before the leading noise.
 However the repeater ends, killed or stopped by the watchdog too, the kernel drops RTS and DTR when it closes the port, which the repeater makes sure of with HUPCL. Check that once with the interface at hand: ```sudo systemctl kill -s KILL repeat``` while it transmits has to unkey the radio.
 `./repeat` without arguments lists all options.
