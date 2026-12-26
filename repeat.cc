@@ -631,9 +631,10 @@ struct Watchdog
 	}
 };
 
+// gives up when asked to quit, as a player that hangs would keep it waiting forever with the transmitter keyed
 static bool write_all(const uint8_t *ptr, size_t left)
 {
-	while (left) {
+	while (left && !quit) {
 		ssize_t done = write(1, ptr, left);
 		if (done < 0 && errno == EINTR)
 			continue;
